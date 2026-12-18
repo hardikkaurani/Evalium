@@ -80,7 +80,7 @@ services:
     build:
       context: .
       dockerfile: docker/backend.Dockerfile
-    command: celery -A app.jobs.queue.celery_app worker -l info -Q high_priority,default,low_priority
+    command: celery -A app.jobs.queue.celery_app worker -l info -Q high,default,low
     environment:
       - APP_NAME=Evalium Worker
       - APP_ENV=production

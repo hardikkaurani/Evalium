@@ -1,11 +1,13 @@
 services:
   - type: web
-    name: evalforge-backend
+    name: evalium-backend
     runtime: docker
     dockerfilePath: docker/backend.Dockerfile
     dockerContext: .
     healthCheckPath: /health
     envVars:
+      - key: APP_NAME
+        value: Evalium API
       - key: APP_ENV
         value: production
       - key: DEBUG
@@ -13,18 +15,34 @@ services:
       - key: SECRET_KEY
         generateValue: true
       - key: CORS_ORIGINS
-        value: '["https://evalforge.onrender.com", "https://eval-forge-sandy.vercel.app", "https://evalforge.vercel.app", "https://app.evalforge.dev"]'
+        value: '["https://evalium.vercel.app"]'
+      - key: FRONTEND_URL
+        value: https://evalium.vercel.app
       - key: ALLOWED_HOSTS
         value: '["*"]'
       - key: DATABASE_URL
-        sync: false
+        fromDatabase:
+          name: evalium-db
+          property: connectionString
       - key: REDIS_URL
         fromService:
           type: redis
-          name: evalforge-redis
+          name: evalium-redis
           property: connectionString
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+      - key: GOOGLE_REDIRECT_URI
+        value: https://evalium-backend.onrender.com/api/v1/auth/google/callback
 
   - type: redis
-    name: evalforge-redis
+    name: evalium-redis
     ipAllowList: []
+    plan: free
+
+databases:
+  - name: evalium-db
+    databaseName: evalium
+    user: evalium
     plan: free

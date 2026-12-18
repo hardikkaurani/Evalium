@@ -18,15 +18,14 @@ import {
   Moon,
   Settings,
   ShieldCheck,
-  Sparkles,
   Sun,
   X,
   ChevronDown,
-  Compass,
 } from 'lucide-react';
 import { DEMO_MODE, getPage, type RecordData } from '../services/client';
 import { useConnection } from '../context/ConnectionContext';
 import { useTheme, type Theme } from '../context/ThemeContext';
+import { EvaliumLogo } from '../components/EvaliumLogo';
 import { Button, Empty, ErrorNotice, Loading } from '../components/ui';
 
 const Context = createContext<{ projectId: string; project?: RecordData; projects: RecordData[] }>({
@@ -38,7 +37,7 @@ export function Brand() {
   return (
     <Link className="brand" to="/overview" aria-label="Evalium workspace">
       <span className="brand-mark">
-        <img src="/logo.png" alt="Evalium Emblem" className="w-full h-full object-contain" />
+        <EvaliumLogo size={32} variant="tile" />
       </span>
       <span>Evalium</span>
     </Link>
@@ -50,17 +49,11 @@ export function ThemeControl() {
   const getThemeIcon = () => {
     switch (theme) {
       case 'light':
-        return <Sun size={14} className="text-[#0284C7] dark:text-[#38BDF8]" />;
+        return <Sun size={14} className="text-[#2075CC]" />;
       case 'dark':
-        return <Moon size={14} className="text-[#38BDF8]" />;
-      case 'aura':
-        return <Sparkles size={14} className="text-[#A6633D]" />;
-      case 'nordic':
-        return <Compass size={14} className="text-[#0284C7]" />;
-      case 'onyx':
-        return <Sparkles size={14} className="text-[#E5B869]" />;
+        return <Moon size={14} className="text-[#60A5FA]" />;
       default:
-        return <Monitor size={14} className="text-[#7E939C]" />;
+        return <Monitor size={14} className="text-[#5B6472]" />;
     }
   };
 
@@ -76,15 +69,12 @@ export function ThemeControl() {
         value={theme}
         onChange={(e) => setTheme(e.target.value as Theme)}
       >
+        <option value="light">Light</option>
+        <option value="dark">Navy Dark</option>
         <option value="system">System</option>
-        <option value="light">Alpaca Silk</option>
-        <option value="dark">Midnight Slate</option>
-        <option value="aura">Aura Linen</option>
-        <option value="nordic">Nordic Frost</option>
-        <option value="onyx">Obsidian Onyx</option>
       </select>
-      <div className="theme-selector-arrow-slot absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none flex items-center justify-center text-[#7E939C]">
-        <ChevronDown size={13} strokeWidth={2.4} />
+      <div className="theme-selector-arrow-slot absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none flex items-center justify-center text-[#5B6472]">
+        <ChevronDown size={13} strokeWidth={2.2} />
       </div>
     </div>
   );
@@ -249,9 +239,6 @@ export default function WorkspaceShell() {
               </option>
             ))}
           </select>
-          <div className="absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none text-[#7E939C] flex items-center">
-            <ChevronDown size={13} strokeWidth={2.2} />
-          </div>
         </div>
         <nav className="nav-scroll">
           {groups.map(

@@ -2,15 +2,15 @@
 set -e
 
 echo "=========================================================="
-echo " Starting EvalForge Production Backend"
+echo " Starting Evalium Production Backend"
 echo " Environment: ${APP_ENV:-production}"
 echo " Port: ${PORT:-8000}"
 echo "=========================================================="
 
-# Run database migrations (skip if DATABASE_URL is not set)
+# Run database migrations (skip if DATABASE_URL is not set; fail fast on error)
 if [ -n "${DATABASE_URL}" ]; then
   echo "Executing database migrations via Alembic..."
-  alembic upgrade head || echo "WARNING: Alembic migration failed, continuing startup..."
+  alembic upgrade head
   echo "Database migration step completed."
 else
   echo "DATABASE_URL not set, skipping Alembic migrations."

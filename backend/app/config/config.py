@@ -1,6 +1,6 @@
 import os
 from typing import Any, Literal
-from urllib.parse import unquote, urlparse
+from urllib.parse import parse_qsl, unquote, urlencode, urlparse, urlunparse
 
 from pydantic import Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -286,6 +286,27 @@ class Settings(BaseSettings):
                 "postgresql+asyncpg://"
             ):
                 db_url = db_url.replace("postgresql://", "postgresql+asyncpg://", 1)
+
+            if db_url.startswith("postgresql+asyncpg://"):
+                parsed = urlparse(db_url)
+                if parsed.query:
+                    query_params = parse_qsl(parsed.query, keep_blank_values=True)
+                    has_ssl = any(k.lower() == "ssl" for k, _ in query_params)
+                    normalized_params: list[tuple[str, str]] = []
+                    for key, val in query_params:
+                        lowered = key.lower()
+                        if lowered == "channel_binding":
+                            continue
+                        if lowered == "sslmode":
+                            if not has_ssl and val:
+                                normalized_params.append(("ssl", val))
+                                has_ssl = True
+                            continue
+                        normalized_params.append((key, val))
+
+                    db_url = urlunparse(
+                        parsed._replace(query=urlencode(normalized_params))
+                    )
 
             return db_url
 

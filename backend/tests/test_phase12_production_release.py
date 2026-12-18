@@ -326,3 +326,42 @@ async def test_phase12_render_blueprint_and_allowed_hosts():
         assert (
             test_client.get("/health", headers={"Host": "evil.com"}).status_code == 400
         )
+
+
+@pytest.mark.asyncio
+async def test_phase12_neon_postgres_url_normalization():
+    """Verify Neon direct URLs normalize sslmode=require and drop channel_binding for asyncpg."""
+    from sqlalchemy.ext.asyncio import create_async_engine
+
+    neon_settings = Settings(
+        APP_ENV="production",
+        DATABASE_URL=(
+            "postgresql://neondb_owner:secure_neon_pass_123@"
+            "ep-cool-dust-123456.us-east-2.aws.neon.tech/neondb"
+            "?sslmode=require&channel_binding=require"
+        ),
+        SECRET_KEY="secure-production-key-example-12345",
+        CORS_ORIGINS=["https://evalium-five.vercel.app"],
+        DEBUG=False,
+    )
+    normalized_url = neon_settings.get_database_url
+    assert normalized_url.startswith("postgresql+asyncpg://")
+    assert "sslmode=" not in normalized_url
+    assert "channel_binding=" not in normalized_url
+    assert "ssl=require" in normalized_url
+
+    engine = create_async_engine(normalized_url)
+    try:
+        _, connect_kwargs = engine.dialect.create_connect_args(engine.url)
+        assert connect_kwargs.get("ssl") == "require"
+        assert "sslmode" not in connect_kwargs
+        assert "channel_binding" not in connect_kwargs
+    finally:
+        await engine.dispose()
+
+    # Preserve SQLite URLs untouched for local/test runs
+    sqlite_settings = Settings(
+        APP_ENV="testing",
+        DATABASE_URL="sqlite+aiosqlite:///./test_evalium.db",
+    )
+    assert sqlite_settings.get_database_url == "sqlite+aiosqlite:///./test_evalium.db"

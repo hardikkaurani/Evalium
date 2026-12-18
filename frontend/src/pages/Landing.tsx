@@ -222,7 +222,9 @@ export default function Landing() {
               <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-[#93C5FD]">
                 Scoring Architecture
               </div>
-              <div className="mt-1.5 text-[18px] font-normal text-white">G-Eval &amp; CoT Judges</div>
+              <div className="mt-1.5 text-[18px] font-normal text-white">
+                G-Eval &amp; CoT Judges
+              </div>
               <div className="mt-1 text-[13px] text-slate-300">
                 Deterministic 0.0 temperature rubrics
               </div>
@@ -231,7 +233,9 @@ export default function Landing() {
               <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-[#93C5FD]">
                 Retrieval Verification
               </div>
-              <div className="mt-1.5 text-[18px] font-normal text-white">RAG Faithfulness Triad</div>
+              <div className="mt-1.5 text-[18px] font-normal text-white">
+                RAG Faithfulness Triad
+              </div>
               <div className="mt-1 text-[13px] text-slate-300">
                 Sentence-level citation grounding
               </div>

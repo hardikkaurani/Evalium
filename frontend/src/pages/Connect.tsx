@@ -391,7 +391,7 @@ export default function Connect() {
           )}
         </div>
 
-        <div className="text-center lg:text-left text-[12px] text-[#5B6472] dark:text-slate-500">
+        <div className="text-center lg:text-left text-[12px] text-[#5B6472] dark:text-slate-400">
           Evalium Enterprise Infrastructure · Self-hosted &amp; API-first
         </div>
       </section>

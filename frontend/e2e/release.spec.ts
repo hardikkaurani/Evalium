@@ -3,10 +3,10 @@ import AxeBuilder from '@axe-core/playwright';
 const project='11111111-1111-4111-8111-111111111111';
 const second='22222222-2222-4222-8222-222222222222';
 const job='33333333-3333-4333-8333-333333333333';
-async function connect(page:Page){await page.goto('/login');await page.getByLabel('API key',{exact:true}).fill('ef_browser_test_only');await page.getByRole('button',{name:'Connect workspace'}).click();await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();}
+async function connect(page:Page){await page.goto('/login');await page.getByRole('button',{name:'Connect with workspace API key'}).click();await page.getByLabel('Workspace API Key',{exact:true}).fill('ef_browser_test_only');await page.getByRole('button',{name:'Connect workspace'}).click();await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeVisible();}
 
 test('real authentication, dataset import, evaluation execution, results and project isolation',async({page})=>{
-  await page.goto('/login');await page.getByLabel('API key',{exact:true}).fill('invalid-key');await page.getByRole('button',{name:'Connect workspace'}).click();await expect(page.getByRole('alert')).toContainText('invalid');
+  await page.goto('/login');await page.getByRole('button',{name:'Connect with workspace API key'}).click();await page.getByLabel('Workspace API Key',{exact:true}).fill('invalid-key');await page.getByRole('button',{name:'Connect workspace'}).click();await expect(page.getByRole('alert')).toContainText(/invalid/i);
   await connect(page);
   await expect(page.locator('.stat-value').first()).toHaveText('0');
   await page.goto(`/projects/${project}/datasets/import`);
@@ -29,7 +29,7 @@ test('real authentication, dataset import, evaluation execution, results and pro
   await page.getByLabel('Active project',{exact:true}).selectOption(second);
   await expect(page.getByText('No evaluations yet',{exact:true})).toBeVisible();
   await page.getByRole('button',{name:'Disconnect',exact:true}).click();
-  await expect(page.getByRole('heading',{name:'Connect your workspace'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Sign in to Evalium'})).toBeVisible();
   expect(await page.evaluate(()=>sessionStorage.getItem('evalforge_connection'))).toBeNull();
 });
 
@@ -97,7 +97,7 @@ test('session invalidation, forbidden resources, network loss and rapid project 
   await expect(page.getByRole('cell',{name:'Support quality test'})).toHaveCount(0);
   await page.route('**/api/v1/projects?**',route=>route.fulfill({status:401,contentType:'application/json',body:'{}'}));
   await page.reload();
-  await expect(page.getByRole('heading',{name:'Connect your workspace'})).toBeVisible();
+  await expect(page.getByRole('heading',{name:'Sign in to Evalium'})).toBeVisible();
   expect(await page.evaluate(()=>sessionStorage.getItem('evalforge_connection'))).toBeNull();
 });
 
@@ -106,7 +106,7 @@ for(const theme of ['light','dark'])for(const width of [375,768,1440]){
     await page.setViewportSize({width,height:1000});await page.emulateMedia({reducedMotion:'reduce'});
     for(const route of ['/login','/register','/forgot-password']){
       await page.goto(route);await page.getByLabel('Color theme').selectOption(theme);
-      await expect(page.getByRole('heading',{name:'Connect your workspace'})).toBeVisible();
+      await expect(page.getByRole('heading',{name:'Sign in to Evalium'})).toBeVisible();
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
       expect((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations).toEqual([]);
       await page.screenshot({path:`test-results/routes/${theme}-${width}-${route.slice(1)}.png`,fullPage:true});

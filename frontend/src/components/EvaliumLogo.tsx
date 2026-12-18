@@ -25,7 +25,14 @@ export function EvaliumLogo({ size = 32, variant = 'tile', className = '' }: Eva
       {variant === 'tile' && (
         <>
           <defs>
-            <linearGradient id="evalium-tile-grad" x1="0" y1="0" x2="100" y2="100" gradientUnits="userSpaceOnUse">
+            <linearGradient
+              id="evalium-tile-grad"
+              x1="0"
+              y1="0"
+              x2="100"
+              y2="100"
+              gradientUnits="userSpaceOnUse"
+            >
               <stop offset="0%" stopColor="#38BDF8" />
               <stop offset="52%" stopColor="#2075CC" />
               <stop offset="100%" stopColor="#0B1A2F" />

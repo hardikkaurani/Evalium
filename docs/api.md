@@ -1,6 +1,6 @@
-# Eval-Forge REST API Reference
+# Evalium REST API Reference
 
-Welcome to the official REST API reference for **Eval-Forge** — the production-grade, open-source AI evaluation and LLM observability platform.
+Welcome to the official REST API reference for **Evalium** — the production-grade, open-source AI evaluation and LLM observability platform.
 
 ---
 
@@ -12,13 +12,13 @@ All public API endpoints are versioned under `/api/v1`.
 |---|---|---|
 | **Local Development** | `http://localhost:8000/api/v1` | [Swagger UI](http://localhost:8000/docs) · [ReDoc](http://localhost:8000/redoc) · [OpenAPI JSON](http://localhost:8000/openapi.json) |
 | **Production (Self-Hosted)** | `https://your-domain.com/api/v1` | Configurable via `APP_ENV=production` |
-| **Production Demo** | `https://evalforge.onrender.com/api/v1` | Health: `https://evalforge.onrender.com/health` |
+| **Production Demo** | `https://evalium-backend.onrender.com/api/v1` | Health: `https://evalium-backend.onrender.com/health` |
 
 ---
 
 ## 2. Authentication
 
-Eval-Forge supports two standard authentication mechanisms:
+Evalium supports two standard authentication mechanisms:
 
 ### Option A: API Key (Recommended for SDKs, CLI, and CI/CD)
 Pass your API key in the `X-API-Key` request header:

@@ -15,6 +15,7 @@
   --border-strong: #d1d5db;
   --accent: #2075cc;
   --accent-hover: #115aa4;
+  --link: #2075cc;
   --accent-soft: #eff6ff;
   --on-accent: #ffffff;
   --overlay: #0b1a2f;
@@ -35,6 +36,7 @@
   --border-strong: #2c4a73;
   --accent: #2075cc;
   --accent-hover: #3b8ee3;
+  --link: #60a5fa;
   --accent-soft: rgba(32, 117, 204, 0.16);
   --on-accent: #ffffff;
   --overlay: #06101e;
@@ -225,7 +227,9 @@ pre {
   line-height: 1.2;
   min-height: 40px;
   margin: 2px 0;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .nav-link:hover {
@@ -363,7 +367,10 @@ pre {
   font-weight: 500;
   line-height: 1.2;
   white-space: nowrap;
-  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    border-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .button:hover:not(:disabled) {
@@ -534,7 +541,7 @@ tbody tr:hover {
 }
 
 .table-link {
-  color: var(--accent);
+  color: var(--link);
   font-weight: 500;
 }
 

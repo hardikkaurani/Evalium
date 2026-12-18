@@ -24,11 +24,15 @@ class OrganizationService:
             stmt = (
                 select(Role)
                 .where(Role.name == role_name)
-                .where((Role.organization_id == org_id) | (Role.organization_id.is_(None)))
+                .where(
+                    (Role.organization_id == org_id) | (Role.organization_id.is_(None))
+                )
                 .order_by(Role.organization_id.desc().nullslast())
             )
         else:
-            stmt = select(Role).where(Role.name == role_name, Role.organization_id.is_(None))
+            stmt = select(Role).where(
+                Role.name == role_name, Role.organization_id.is_(None)
+            )
         res = await db.execute(stmt)
         role = res.scalars().first()
         if not role:

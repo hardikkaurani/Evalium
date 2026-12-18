@@ -245,3 +245,84 @@ async def test_phase12_sdk_initialization():
     assert client.datasets is not None
     assert client.jobs is not None
     client.close()
+
+
+@pytest.mark.asyncio
+async def test_phase12_render_blueprint_and_allowed_hosts():
+    """Verify render.yaml Blueprint structure, worker queues, and ALLOWED_HOSTS configuration."""
+    import yaml
+
+    root_dir = Path(__file__).resolve().parent.parent.parent
+    render_yaml = root_dir / "render.yaml"
+    assert render_yaml.exists()
+
+    blueprint = yaml.safe_load(render_yaml.read_text(encoding="utf-8"))
+    services = {svc["name"]: svc for svc in blueprint.get("services", [])}
+    databases = {db["name"]: db for db in blueprint.get("databases", [])}
+
+    assert "evalium-backend" in services
+    assert "evalium-worker" in services
+    assert "evalium-redis" in services
+    assert "evalium-db" in databases
+
+    backend_svc = services["evalium-backend"]
+    assert backend_svc["type"] == "web"
+    assert backend_svc["healthCheckPath"] == "/health"
+    backend_env = {e["key"]: e for e in backend_svc["envVars"]}
+    assert "*" not in json.loads(backend_env["ALLOWED_HOSTS"]["value"])
+    assert "*.onrender.com" in json.loads(backend_env["ALLOWED_HOSTS"]["value"])
+    assert backend_env["SECRET_KEY"].get("sync") is False
+    assert backend_env["DATABASE_URL"]["fromDatabase"]["name"] == "evalium-db"
+    assert backend_env["REDIS_URL"]["fromService"]["name"] == "evalium-redis"
+
+    worker_svc = services["evalium-worker"]
+    assert worker_svc["type"] == "worker"
+    assert "app.jobs.queue.celery_app" in worker_svc["dockerCommand"]
+    assert "-Q high,default,low" in worker_svc["dockerCommand"]
+    worker_env = {e["key"]: e for e in worker_svc["envVars"]}
+    assert worker_env["SECRET_KEY"].get("sync") is False
+    assert worker_env["DATABASE_URL"]["fromDatabase"]["name"] == "evalium-db"
+    assert worker_env["REDIS_URL"]["fromService"]["name"] == "evalium-redis"
+
+    # Verify Settings accepts the Render ALLOWED_HOSTS list in production
+    prod_settings = Settings(
+        APP_ENV="production",
+        DATABASE_URL="postgresql://evalium:secure_pass_12345@dpg-host:5432/evalium",
+        SECRET_KEY="secure-production-key-example-12345",
+        CORS_ORIGINS=json.loads(backend_env["CORS_ORIGINS"]["value"]),
+        ALLOWED_HOSTS=json.loads(backend_env["ALLOWED_HOSTS"]["value"]),
+        DEBUG=False,
+    )
+    assert prod_settings.ALLOWED_HOSTS == [
+        "evalium-backend.onrender.com",
+        "*.onrender.com",
+        "localhost",
+        "127.0.0.1",
+    ]
+
+    # Verify TrustedHostMiddleware accepts exact/wildcard Render hosts and rejects untrusted hosts
+    from fastapi import FastAPI
+    from starlette.middleware.trustedhost import TrustedHostMiddleware
+    from starlette.testclient import TestClient
+
+    probe_app = FastAPI()
+    probe_app.add_middleware(
+        TrustedHostMiddleware, allowed_hosts=prod_settings.ALLOWED_HOSTS
+    )
+    probe_app.get("/health")(lambda: {"status": "healthy"})
+    with TestClient(probe_app) as test_client:
+        assert (
+            test_client.get(
+                "/health", headers={"Host": "evalium-backend.onrender.com"}
+            ).status_code
+            == 200
+        )
+        assert (
+            test_client.get(
+                "/health", headers={"Host": "evalium-backend-xyz.onrender.com"}
+            ).status_code
+            == 200
+        )
+        assert (
+            test_client.get("/health", headers={"Host": "evil.com"}).status_code == 400
+        )

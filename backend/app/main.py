@@ -113,11 +113,16 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
-# Warn about insecure CORS configuration in production
+# Warn about insecure CORS or host header configuration in production
 if settings.CORS_ORIGINS == ["*"] and settings.APP_ENV == "production":
     logger.warning(
         "CORS is configured to allow all origins (CORS_ORIGINS='*'). "
         "This is insecure and should be restricted in production."
+    )
+if settings.ALLOWED_HOSTS == ["*"] and settings.APP_ENV == "production":
+    logger.warning(
+        "TrustedHostMiddleware is configured to allow all hosts (ALLOWED_HOSTS='*'). "
+        "Restrict ALLOWED_HOSTS to your production domain(s)."
     )
 
 # Register Middlewares (Outermost first for request execution, innermost first for response headers)

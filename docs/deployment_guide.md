@@ -43,7 +43,7 @@ Before deploying, configure your production environment variables. Refer to [.en
 | `REDIS_URL`     | Yes      | Auto-provided     | Redis connection string (`redis://...`)                                                                  |
 | `SECRET_KEY`    | Yes      | Secure Hex        | 64-character random string for cryptography                                                              |
 | `CORS_ORIGINS`  | Yes      | `["https://..."]` | JSON array of trusted frontend domains allowed by CORS                                                   |
-| `ALLOWED_HOSTS` | Yes      | `["*"]`           | Trusted host headers allowed by proxy middleware                                                         |
+| `ALLOWED_HOSTS` | Yes      | `["evalium-backend.onrender.com", "*.onrender.com"]` | Trusted host headers allowed by `TrustedHostMiddleware` |
 | `VITE_API_URL`  | Yes      | `https://...`     | Base API URL configured on Vercel frontend                                                               |
 
 ---
@@ -55,10 +55,11 @@ Before deploying, configure your production environment variables. Refer to [.en
 #### Step A1: Backend & Database Deployment on Render
 
 1. Sign in to [Render.com](https://render.com).
-2. Deploy via **Blueprint** using [`render.yaml`](../render.yaml) (provisions `evalium-backend`, `evalium-db`, and `evalium-redis`), **or** manually create:
+2. Deploy via **Blueprint** using [`render.yaml`](../render.yaml) (provisions `evalium-backend`, `evalium-worker` on `starter` plan, `evalium-db`, and `evalium-redis`), **or** manually create:
    - A **New PostgreSQL** database (`evalium-db`)
    - A **New Redis / Valkey** instance (`evalium-redis`)
-   - A **New Web Service** (`evalium-backend`, Docker runtime using `docker/backend.Dockerfile`) pointing to `hardikkaurani/Evalium`.
+   - A **New Web Service** (`evalium-backend`, Docker runtime using `docker/backend.Dockerfile`) pointing to `hardikkaurani/Evalium`
+   - A **New Background Worker** (`evalium-worker`, Docker runtime using `docker/backend.Dockerfile`, start command `celery -A app.jobs.queue.celery_app worker --loglevel=info -Q high,default,low`; note Render background workers require at least the `starter` plan).
 3. Configure environment variables in Render:
    - `APP_NAME=Evalium API`
    - `APP_ENV=production`

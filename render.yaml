@@ -13,13 +13,13 @@ services:
       - key: DEBUG
         value: "False"
       - key: SECRET_KEY
-        generateValue: true
+        sync: false # Set identical 64-char hex secret on evalium-backend and evalium-worker
       - key: CORS_ORIGINS
         value: '["https://evalium.vercel.app"]'
       - key: FRONTEND_URL
         value: https://evalium.vercel.app
       - key: ALLOWED_HOSTS
-        value: '["*"]'
+        value: '["evalium-backend.onrender.com", "*.onrender.com", "localhost", "127.0.0.1"]'
       - key: DATABASE_URL
         fromDatabase:
           name: evalium-db
@@ -35,6 +35,36 @@ services:
         sync: false
       - key: GOOGLE_REDIRECT_URI
         value: https://evalium-backend.onrender.com/api/v1/auth/google/callback
+
+  - type: worker
+    name: evalium-worker
+    runtime: docker
+    dockerfilePath: docker/backend.Dockerfile
+    dockerContext: .
+    dockerCommand: celery -A app.jobs.queue.celery_app worker --loglevel=info -Q high,default,low
+    plan: starter
+    envVars:
+      - key: APP_NAME
+        value: Evalium Worker
+      - key: APP_ENV
+        value: production
+      - key: DEBUG
+        value: "False"
+      - key: SECRET_KEY
+        sync: false # Must match evalium-backend SECRET_KEY
+      - key: CORS_ORIGINS
+        value: '["https://evalium.vercel.app"]'
+      - key: ALLOWED_HOSTS
+        value: '["evalium-backend.onrender.com", "*.onrender.com", "localhost", "127.0.0.1"]'
+      - key: DATABASE_URL
+        fromDatabase:
+          name: evalium-db
+          property: connectionString
+      - key: REDIS_URL
+        fromService:
+          type: redis
+          name: evalium-redis
+          property: connectionString
 
   - type: redis
     name: evalium-redis

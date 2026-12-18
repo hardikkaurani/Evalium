@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { Link, Navigate, useSearchParams } from 'react-router-dom';
-import { Database, FlaskConical, KeyRound, ArrowRight, Mail, Lock, User, LogIn, UserPlus } from 'lucide-react';
+import { ArrowLeft, KeyRound, Loader2 } from 'lucide-react';
 import { useConnection } from '../context/ConnectionContext';
 import { ThemeControl } from '../layouts/WorkspaceShell';
-import { Button, ErrorNotice, Field } from '../components/ui';
+import { EvaliumLogo } from '../components/EvaliumLogo';
+import { ErrorNotice } from '../components/ui';
 import { client } from '../services/client';
 
 export default function Connect() {
@@ -13,6 +14,7 @@ export default function Connect() {
   const [mode, setMode] = useState<'login' | 'register'>('login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
@@ -93,300 +95,304 @@ export default function Connect() {
   };
 
   return (
-    <div className="login-page bg-[#F6F4EE] dark:bg-[#182026]">
-      <section className="login-story bg-white dark:bg-[#202A32] border-r border-[#DDE4E1] dark:border-[#2E3A44]">
-        <div className="flex items-center justify-between">
+    <div className="min-h-screen grid grid-cols-1 lg:grid-cols-2 bg-white dark:bg-[#0B1A2F]">
+      {/* Left Institutional Video Panel */}
+      <section className="relative hidden lg:flex flex-col justify-between p-12 xl:p-16 bg-[#0B1A2F] text-white overflow-hidden">
+        <video
+          autoPlay
+          loop
+          muted
+          playsInline
+          preload="auto"
+          className="absolute inset-0 w-full h-full object-cover opacity-50 pointer-events-none"
+          src="/hero-video.mp4"
+        />
+        <div
+          className="absolute inset-0 pointer-events-none"
+          style={{
+            background:
+              'linear-gradient(180deg, rgba(11, 26, 47, 0.72) 0%, rgba(11, 26, 47, 0.65) 50%, rgba(11, 26, 47, 0.88) 100%)',
+          }}
+        />
+
+        {/* Top Brand Row */}
+        <div className="relative z-10 flex items-center justify-between">
+          <Link to="/" className="inline-flex items-center gap-3.5 group">
+            <EvaliumLogo size={36} variant="tile" />
+            <div className="flex flex-col">
+              <div className="flex items-center gap-2.5">
+                <span className="text-[17px] font-medium tracking-[0.06em] text-white">
+                  EVALIUM
+                </span>
+                <span className="px-2 py-0.5 text-[11px] font-mono font-medium bg-white/10 border border-white/20 rounded-[4px] text-slate-200">
+                  V1.0
+                </span>
+              </div>
+              <span className="text-[11px] tracking-[0.14em] text-slate-300 uppercase mt-0.5">
+                AI Evaluation Infrastructure
+              </span>
+            </div>
+          </Link>
+
           <Link
             to="/"
-            className="inline-flex items-center gap-2 text-xs font-mono text-[#4C5F6B] dark:text-[#B0C2C6] hover:text-[#0284C7] transition-colors"
+            className="inline-flex items-center gap-2 text-xs font-medium text-slate-300 hover:text-white transition-colors"
           >
-            <span>← Back to Overview</span>
+            <ArrowLeft size={14} />
+            <span>Back to overview</span>
           </Link>
-          <div className="flex items-center gap-2">
-            <div className="w-8 h-8 flex items-center justify-center">
-              <img
-                src="/logo.png"
-                alt="EvalForge"
-                className="w-8 h-8 object-contain drop-shadow-sm"
-              />
-            </div>
-            <span className="font-sans text-lg font-semibold text-[#2E3A44] dark:text-[#F6F4EE]">
-              EvalForge
-            </span>
-          </div>
         </div>
-        <div className="login-story-content">
-          <h1>
-            Better evaluations.
-            <br />
-            Clearer decisions.
+
+        {/* Center Editorial Statement */}
+        <div className="relative z-10 max-w-[500px] my-auto py-12">
+          <div className="inline-flex items-center px-3 py-1 mb-6 text-[11px] font-medium tracking-[0.08em] uppercase text-[#93C5FD] bg-[#2075CC]/25 border border-[#2075CC]/45 rounded-[4px]">
+            Institutional Evaluation System
+          </div>
+          <h1 className="text-[44px] xl:text-[52px] font-normal leading-[1.08] tracking-normal text-white mb-6">
+            AI evaluated with precision.
           </h1>
-          <p>
-            A focused workspace for testing model responses, inspecting results, and tracking what
-            changed.
+          <p className="text-[17px] font-normal leading-[1.55] text-slate-200/90 max-w-[44ch]">
+            A secure, institutional workspace engineered for deterministic G-Eval scoring, RAG
+            faithfulness audits, and production model governance.
           </p>
-          <div style={{ marginTop: 44 }}>
-            <div className="login-feature">
-              <Database size={20} />
-              <div>
-                <h3>Start with your data</h3>
-                <p>Organize prompts and reference answers in versioned datasets.</p>
-              </div>
-            </div>
-            <div className="login-feature">
-              <FlaskConical size={20} />
-              <div>
-                <h3>Inspect every result</h3>
-                <p>Compare scores, review reasoning, and investigate failures.</p>
-              </div>
-            </div>
-          </div>
         </div>
-        <div className="login-story-footer muted" style={{ fontSize: 12 }}>
-          Open source. Self-hosted. Connected to your infrastructure.
+
+        {/* Bottom Trust Strip */}
+        <div className="relative z-10 pt-6 border-t border-white/15 flex flex-wrap items-center justify-between gap-4 text-[13px] text-slate-300">
+          <span>Enterprise End-to-End Isolation</span>
+          <span>Single-Tenant Isolated Data Store</span>
         </div>
       </section>
-      <section className="login-form-area">
-        <div className="login-form">
-          <div style={{ marginBottom: 30 }}>
-            <ThemeControl />
+
+      {/* Right Clean Institutional Form Panel */}
+      <section className="relative flex flex-col justify-between px-6 py-8 sm:px-12 lg:px-16 bg-white dark:bg-[#0B1A2F]">
+        <div className="flex items-center justify-between lg:justify-end">
+          <Link to="/" className="inline-flex lg:hidden items-center gap-2.5">
+            <EvaliumLogo size={30} variant="tile" />
+            <span className="text-base font-medium tracking-[0.04em] text-black dark:text-white">
+              EVALIUM
+            </span>
+          </Link>
+          <ThemeControl />
+        </div>
+
+        <div className="w-full max-w-[400px] mx-auto my-auto py-10">
+          <div className="mb-8">
+            <h1 className="text-[28px] font-normal leading-[1.2] text-black dark:text-white">
+              {authMethod === 'apikey'
+                ? 'Connect workspace key'
+                : mode === 'login'
+                  ? 'Sign in to Evalium'
+                  : 'Create your account'}
+            </h1>
+            <p className="mt-2 text-[15px] leading-[1.5] text-[#5B6472] dark:text-slate-400">
+              {authMethod === 'apikey'
+                ? 'Enter a provisioned workspace API key to access your projects.'
+                : 'Access your datasets, evaluation runs, and LLM judge metrics.'}
+            </p>
           </div>
-          <h1>Connect your workspace</h1>
-          <p>Sign in with Google, email, or a workspace API key.</p>
+
           {oauthError && (
-            <div style={{ marginBottom: 16 }}>
+            <div className="mb-5">
               <ErrorNotice error={getOAuthErrorMessage(oauthError)} />
             </div>
           )}
 
-          <button
-            type="button"
-            onClick={startGoogleLogin}
-            className="w-full flex items-center justify-center gap-3 px-4 py-2.5 rounded-lg border border-[#DDE4E1] dark:border-[#3E4C59] bg-white dark:bg-[#202A32] text-[#2E3A44] dark:text-[#F6F4EE] font-medium text-sm hover:bg-[#F6F4EE] dark:hover:bg-[#2A3742] transition-colors shadow-sm mb-4 cursor-pointer"
-            id="google-login-btn"
-          >
-            <svg
-              className="w-4 h-4 shrink-0"
-              viewBox="0 0 24 24"
-              aria-hidden="true"
-              focusable="false"
-            >
-              <path
-                fill="#4285F4"
-                d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
-              />
-              <path
-                fill="#34A853"
-                d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
-              />
-              <path
-                fill="#FBBC05"
-                d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
-              />
-              <path
-                fill="#EA4335"
-                d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
-              />
-            </svg>
-            <span>Continue with Google</span>
-          </button>
-
-          <div className="relative flex items-center justify-center my-4">
-            <div className="border-t border-[#DDE4E1] dark:border-[#2E3A44] w-full" />
-            <span className="bg-white dark:bg-[#202A32] px-3 text-xs text-[#4c5f6b] dark:text-[#b0c2c6] uppercase tracking-wider font-mono shrink-0">
-              or {authMethod === 'credentials' ? 'continue with email' : 'continue with API key'}
-            </span>
-          </div>
-
           {authMethod === 'credentials' ? (
-            <div className="auth-credentials-section">
-              <div className="flex border-b border-[#DDE4E1] dark:border-[#2E3A44] mb-4">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('login');
-                    setError(null);
-                  }}
-                  className={`pb-2 px-3 text-sm font-medium border-b-2 transition-colors ${
-                    mode === 'login'
-                      ? 'border-[#0284C7] text-[#0284C7] dark:text-[#38BDF8]'
-                      : 'border-transparent text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#F1F5F9]'
-                  }`}
-                >
-                  Sign In
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMode('register');
-                    setError(null);
-                  }}
-                  className={`pb-2 px-3 text-sm font-medium border-b-2 transition-colors ${
-                    mode === 'register'
-                      ? 'border-[#0284C7] text-[#0284C7] dark:text-[#38BDF8]'
-                      : 'border-transparent text-[#64748B] hover:text-[#0F172A] dark:hover:text-[#F1F5F9]'
-                  }`}
-                >
-                  Create Account
-                </button>
-              </div>
-
-              <form className="form-stack" onSubmit={submitCredentials}>
+            <>
+              <form className="space-y-5" onSubmit={submitCredentials}>
                 {error !== null && <ErrorNotice error={error} />}
 
                 {mode === 'register' && (
-                  <Field label="Full Name (optional)">
-                    {(id) => (
-                      <div className="relative">
-                        <User className="absolute left-3 top-3 text-[#94A3B8]" size={16} />
-                        <input
-                          id={id}
-                          className="control"
-                          style={{ paddingLeft: '36px' }}
-                          type="text"
-                          autoComplete="name"
-                          placeholder="Your name"
-                          value={name}
-                          onChange={(e) => setName(e.target.value)}
-                        />
-                      </div>
-                    )}
-                  </Field>
+                  <div>
+                    <label
+                      htmlFor="auth-name"
+                      className="block text-[12px] font-medium uppercase tracking-[0.06em] text-[#5B6472] dark:text-slate-300 mb-2"
+                    >
+                      Full Name (optional)
+                    </label>
+                    <input
+                      id="auth-name"
+                      type="text"
+                      autoComplete="name"
+                      placeholder="Your name"
+                      value={name}
+                      onChange={(e) => setName(e.target.value)}
+                      className="w-full h-12 px-4 text-[15px] bg-white dark:bg-[#11223A] text-black dark:text-white border border-[#E5E7EB] dark:border-[#1E3554] rounded-[4px] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#2075CC] transition-colors"
+                    />
+                  </div>
                 )}
 
-                <Field label="Email Address">
-                  {(id) => (
-                    <div className="relative">
-                      <Mail className="absolute left-3 top-3 text-[#94A3B8]" size={16} />
-                      <input
-                        id={id}
-                        className="control"
-                        style={{ paddingLeft: '36px' }}
-                        type="email"
-                        autoComplete="email"
-                        required
-                        placeholder="you@domain.com"
-                        value={email}
-                        onChange={(e) => setEmail(e.target.value)}
-                      />
-                    </div>
-                  )}
-                </Field>
+                <div>
+                  <label
+                    htmlFor="auth-email"
+                    className="block text-[12px] font-medium uppercase tracking-[0.06em] text-[#5B6472] dark:text-slate-300 mb-2"
+                  >
+                    Email Address
+                  </label>
+                  <input
+                    id="auth-email"
+                    type="email"
+                    autoComplete="email"
+                    required
+                    placeholder="you@domain.com"
+                    value={email}
+                    onChange={(e) => setEmail(e.target.value)}
+                    className="w-full h-12 px-4 text-[15px] bg-white dark:bg-[#11223A] text-black dark:text-white border border-[#E5E7EB] dark:border-[#1E3554] rounded-[4px] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#2075CC] transition-colors"
+                  />
+                </div>
 
-                <Field label="Password">
-                  {(id) => (
-                    <div className="relative">
-                      <Lock className="absolute left-3 top-3 text-[#94A3B8]" size={16} />
-                      <input
-                        id={id}
-                        className="control"
-                        style={{ paddingLeft: '36px' }}
-                        type="password"
-                        autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                        required
-                        placeholder={mode === 'register' ? 'At least 8 characters' : 'Enter password'}
-                        value={password}
-                        onChange={(e) => setPassword(e.target.value)}
-                      />
-                    </div>
-                  )}
-                </Field>
+                <div>
+                  <div className="flex items-center justify-between mb-2">
+                    <label
+                      htmlFor="auth-password"
+                      className="block text-[12px] font-medium uppercase tracking-[0.06em] text-[#5B6472] dark:text-slate-300"
+                    >
+                      Password
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((prev) => !prev)}
+                      className="text-[12px] font-medium text-[#115AA4] dark:text-[#60A5FA] hover:underline"
+                    >
+                      {showPassword ? 'Hide' : 'Show'}
+                    </button>
+                  </div>
+                  <input
+                    id="auth-password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
+                    required
+                    placeholder={mode === 'register' ? 'At least 8 characters' : '••••••••'}
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="w-full h-12 px-4 text-[15px] bg-white dark:bg-[#11223A] text-black dark:text-white border border-[#E5E7EB] dark:border-[#1E3554] rounded-[4px] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#2075CC] transition-colors"
+                  />
+                </div>
 
-                <Button
+                <button
                   type="submit"
-                  variant="primary"
-                  busy={busy}
-                  disabled={!email.trim() || !password}
+                  disabled={busy || !email.trim() || !password}
+                  className="w-full h-12 px-6 bg-[#2075CC] hover:bg-[#115AA4] disabled:opacity-55 text-white text-[14px] font-medium rounded-[4px] inline-flex items-center justify-center gap-2 transition-colors"
                 >
-                  {mode === 'login' ? <LogIn size={16} /> : <UserPlus size={16} />}
-                  {mode === 'login' ? 'Sign In' : 'Create Account'}
-                  <ArrowRight size={16} />
-                </Button>
+                  {busy && <Loader2 size={16} className="spin" />}
+                  <span>{mode === 'login' ? 'Sign in' : 'Create account'}</span>
+                </button>
               </form>
 
-              <div className="text-center mt-4">
+              <div className="relative flex items-center my-6">
+                <div className="flex-grow border-t border-[#E5E7EB] dark:border-[#1E3554]" />
+                <span className="px-3 text-[12px] text-[#5B6472] dark:text-slate-400">or</span>
+                <div className="flex-grow border-t border-[#E5E7EB] dark:border-[#1E3554]" />
+              </div>
+
+              <button
+                type="button"
+                id="google-login-btn"
+                onClick={startGoogleLogin}
+                className="w-full h-12 px-6 bg-white dark:bg-[#11223A] hover:bg-[#F8FAFC] dark:hover:bg-[#162B47] text-black dark:text-white border border-[#E5E7EB] dark:border-[#1E3554] rounded-[4px] text-[14px] font-medium inline-flex items-center justify-center gap-3 transition-colors"
+              >
+                <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
+                  <path
+                    fill="#4285F4"
+                    d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"
+                  />
+                  <path
+                    fill="#34A853"
+                    d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"
+                  />
+                  <path
+                    fill="#FBBC05"
+                    d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.06H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.94l2.85-2.22.81-.63z"
+                  />
+                  <path
+                    fill="#EA4335"
+                    d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.06l3.66 2.84c.87-2.6 3.3-4.52 6.16-4.52z"
+                  />
+                </svg>
+                <span>Continue with Google</span>
+              </button>
+
+              <div className="mt-8 pt-6 border-t border-[#E5E7EB] dark:border-[#1E3554] text-center space-y-3">
+                <p className="text-[14px] text-[#5B6472] dark:text-slate-400">
+                  {mode === 'login' ? "Don't have an account? " : 'Already have an account? '}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMode(mode === 'login' ? 'register' : 'login');
+                      setError(null);
+                    }}
+                    className="font-medium text-black dark:text-white hover:text-[#2075CC] underline underline-offset-4"
+                  >
+                    {mode === 'login' ? 'Create an account' : 'Sign in'}
+                  </button>
+                </p>
                 <button
                   type="button"
                   onClick={() => {
                     setAuthMethod('apikey');
                     setError(null);
                   }}
-                  className="text-xs text-[#0284C7] dark:text-[#38BDF8] hover:underline"
+                  className="text-[13px] font-medium text-[#115AA4] dark:text-[#60A5FA] hover:underline"
                 >
-                  Have a direct workspace API key? Connect with API key instead →
+                  Connect with workspace API key
                 </button>
               </div>
-            </div>
+            </>
           ) : (
-            <div className="auth-apikey-section">
-              <form className="form-stack" onSubmit={submitApiKey}>
-                {error !== null && <ErrorNotice error={error} />}
-                <Field
-                  label="API key"
-                  hint="Stored for this browser session only. Disconnect to remove it."
-                >
-                  {(id) => (
-                    <input
-                      id={id}
-                      className="control mono"
-                      type="password"
-                      autoComplete="off"
-                      spellCheck={false}
-                      required
-                      placeholder="Enter your workspace API key (ef_...)"
-                      value={key}
-                      onChange={(e) => setKey(e.target.value)}
-                    />
-                  )}
-                </Field>
-                <Button type="submit" variant="primary" busy={busy} disabled={!key.trim()}>
-                  <KeyRound size={16} />
-                  Connect workspace
-                  <ArrowRight size={16} />
-                </Button>
-              </form>
+            <form className="space-y-5" onSubmit={submitApiKey}>
+              {error !== null && <ErrorNotice error={error} />}
 
-              <div className="text-center mt-4">
+              <div>
+                <label
+                  htmlFor="auth-apikey"
+                  className="block text-[12px] font-medium uppercase tracking-[0.06em] text-[#5B6472] dark:text-slate-300 mb-2"
+                >
+                  Workspace API Key
+                </label>
+                <input
+                  id="auth-apikey"
+                  type="password"
+                  autoComplete="off"
+                  spellCheck={false}
+                  required
+                  placeholder="ef_ent_..."
+                  value={key}
+                  onChange={(e) => setKey(e.target.value)}
+                  className="w-full h-12 px-4 font-mono text-[14px] bg-white dark:bg-[#11223A] text-black dark:text-white border border-[#E5E7EB] dark:border-[#1E3554] rounded-[4px] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#2075CC] transition-colors"
+                />
+                <p className="mt-2 text-[12px] text-[#5B6472] dark:text-slate-400">
+                  Stored for this browser session only. Disconnect to remove it.
+                </p>
+              </div>
+
+              <button
+                type="submit"
+                disabled={busy || !key.trim()}
+                className="w-full h-12 px-6 bg-[#2075CC] hover:bg-[#115AA4] disabled:opacity-55 text-white text-[14px] font-medium rounded-[4px] inline-flex items-center justify-center gap-2 transition-colors"
+              >
+                {busy ? <Loader2 size={16} className="spin" /> : <KeyRound size={16} />}
+                <span>Connect workspace</span>
+              </button>
+
+              <div className="pt-6 border-t border-[#E5E7EB] dark:border-[#1E3554] text-center">
                 <button
                   type="button"
                   onClick={() => {
                     setAuthMethod('credentials');
                     setError(null);
                   }}
-                  className="text-xs text-[#0284C7] dark:text-[#38BDF8] hover:underline"
+                  className="text-[13px] font-medium text-[#115AA4] dark:text-[#60A5FA] hover:underline"
                 >
-                  ← Sign in or register with email & password
+                  ← Back to email &amp; password sign in
                 </button>
               </div>
-            </div>
+            </form>
           )}
+        </div>
 
-          <details className="setup-help" style={{ marginTop: 24 }}>
-            <summary>Authentication Options</summary>
-            <p>
-              <strong>Google Sign-In:</strong> Direct single-sign-on provisioning.
-            </p>
-            <p>
-              <strong>Email & Password:</strong> Create a persistent workspace credentials account.
-            </p>
-            <p>
-              <strong>Workspace API Key:</strong> Enter a pre-provisioned developer key.
-            </p>
-            <a
-              href="https://github.com/hardikkaurani/Evalium/blob/main/docs/ui-setup.md"
-              target="_blank"
-              rel="noreferrer"
-            >
-              Read the setup guide
-            </a>
-          </details>
-          <p className="muted" style={{ fontSize: 12, marginTop: 24 }}>
-            Trouble connecting? Confirm that the backend is running and accessible from this
-            browser.
-          </p>
-          <Link to="/login" className="sr-only">
-            Connection page
-          </Link>
+        <div className="text-center lg:text-left text-[12px] text-[#5B6472] dark:text-slate-500">
+          Evalium Enterprise Infrastructure · Self-hosted &amp; API-first
         </div>
       </section>
     </div>

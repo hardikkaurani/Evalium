@@ -1,30 +1,32 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
-export type Theme = 'system' | 'light' | 'dark' | 'aura' | 'nordic' | 'onyx';
+export type Theme = 'system' | 'light' | 'dark';
 
 export interface ThemeContextValue {
   theme: Theme;
-  effectiveTheme: 'light' | 'dark' | 'aura' | 'nordic' | 'onyx';
+  effectiveTheme: 'light' | 'dark';
   setTheme: (theme: Theme) => void;
 }
 
 const Context = createContext<ThemeContextValue>({
-  theme: 'system',
+  theme: 'light',
   effectiveTheme: 'light',
   setTheme: () => undefined,
 });
 
-const VALID_THEMES: Theme[] = ['system', 'light', 'dark', 'aura', 'nordic', 'onyx'];
+const VALID_THEMES: Theme[] = ['system', 'light', 'dark'];
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>(() => {
-    const value = localStorage.getItem('evalforge_theme') as Theme;
-    return VALID_THEMES.includes(value) ? value : 'system';
+    try {
+      const value = localStorage.getItem('evalium_theme') as Theme;
+      return VALID_THEMES.includes(value) ? value : 'light';
+    } catch {
+      return 'light';
+    }
   });
 
-  const [effectiveTheme, setEffectiveTheme] = useState<
-    'light' | 'dark' | 'aura' | 'nordic' | 'onyx'
-  >(() => {
+  const [effectiveTheme, setEffectiveTheme] = useState<'light' | 'dark'>(() => {
     if (theme === 'system') {
       return typeof window !== 'undefined' &&
         window.matchMedia('(prefers-color-scheme: dark)').matches
@@ -37,14 +39,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     const media = matchMedia('(prefers-color-scheme: dark)');
     const apply = () => {
-      const active: 'light' | 'dark' | 'aura' | 'nordic' | 'onyx' =
+      const active: 'light' | 'dark' =
         theme === 'system' ? (media.matches ? 'dark' : 'light') : theme;
 
       setEffectiveTheme(active);
       document.documentElement.dataset.theme = active;
 
-      const isDark = active === 'dark' || active === 'onyx';
-      if (isDark) {
+      if (active === 'dark') {
         document.documentElement.classList.add('dark');
         document.documentElement.dataset.colorMode = 'dark';
       } else {
@@ -55,7 +56,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
     apply();
     try {
-      localStorage.setItem('evalforge_theme', theme);
+      localStorage.setItem('evalium_theme', theme);
     } catch {
       // Storage access fail-safe
     }

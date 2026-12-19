@@ -93,7 +93,10 @@ class PluginDescriptor(Base):
 
     id = Column(UUID(as_uuid=True), primary_key=True, default=uuid.uuid4)
     workspace_id = Column(
-        String(36), nullable=True, index=True
+        UUID(as_uuid=False),
+        ForeignKey("workspaces.id", ondelete="CASCADE"),
+        nullable=True,
+        index=True,
     )  # Nullable for system/global plugins
     is_global = Column(Boolean, default=False, nullable=False)
     name = Column(String(128), nullable=False)

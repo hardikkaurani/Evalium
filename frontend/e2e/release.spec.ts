@@ -134,3 +134,16 @@ test('authenticated SSE and polling fallback stop on navigation',async({page})=>
   await page.waitForTimeout(5500);
   expect(requests).toBe(0);
 });
+
+test('public marketing and documentation pages render without login and pass accessibility',async({page})=>{
+  await page.goto('/');
+  await expect(page.getByRole('button',{name:/pause.*video/i})).toHaveCount(0);
+  for(const [label,path] of [['Capabilities','/capabilities'],['SDK & Pipelines','/sdk-pipelines'],['Governance','/governance'],['Documentation','/documentation']]){
+    await page.getByRole('navigation',{name:'Primary navigation'}).getByRole('link',{name:label,exact:true}).click();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page.locator('main h1')).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
+    expect((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations).toEqual([]);
+  }
+  await expect(page.locator('video[src="/hero-video.mp4"]')).toBeVisible();
+});

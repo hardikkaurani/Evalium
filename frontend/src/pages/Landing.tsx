@@ -1,4 +1,4 @@
-import { useState, useRef } from 'react';
+import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowRight,
@@ -8,14 +8,11 @@ import {
   FlaskConical,
   Gauge,
   Layers,
-  Pause,
-  Play,
   ShieldCheck,
   Terminal,
 } from 'lucide-react';
 import { useConnection } from '../context/ConnectionContext';
-import { ThemeControl } from '../layouts/WorkspaceShell';
-import { EvaliumLogo } from '../components/EvaliumLogo';
+import { PUBLIC_CONTAINER, PublicLayout } from '../components/PublicLayout';
 
 const CAPABILITIES = [
   {
@@ -85,21 +82,7 @@ print(f"Aggregate Score: {report.score:.3f} | Status: {report.gate_status}")`;
 
 export default function Landing() {
   const { connected } = useConnection();
-  const [videoPaused, setVideoPaused] = useState(false);
   const [copied, setCopied] = useState(false);
-  const videoRef = useRef<HTMLVideoElement>(null);
-
-  const toggleVideo = () => {
-    const el = videoRef.current;
-    if (!el) return;
-    if (el.paused) {
-      el.play().catch(() => undefined);
-      setVideoPaused(false);
-    } else {
-      el.pause();
-      setVideoPaused(true);
-    }
-  };
 
   const copySnippet = () => {
     navigator.clipboard.writeText(SDK_SNIPPET).then(() => {
@@ -109,56 +92,10 @@ export default function Landing() {
   };
 
   return (
-    <div className="min-h-screen bg-white dark:bg-[#0B1A2F] text-black dark:text-white">
-      {/* Top Institutional Navigation */}
-      <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#0B1A2F]/95 backdrop-blur-sm border-b border-[#E5E7EB] dark:border-[#1E3554]">
-        <div className="max-w-[1320px] mx-auto px-6 lg:px-12 h-[72px] flex items-center justify-between gap-6">
-          <Link to="/" className="inline-flex items-center gap-3 shrink-0">
-            <EvaliumLogo size={32} variant="tile" />
-            <span className="text-[18px] font-medium tracking-[-0.01em] text-black dark:text-white">
-              Evalium
-            </span>
-          </Link>
-
-          <nav className="hidden md:flex items-center gap-8 text-[14px] font-medium text-[#5B6472] dark:text-slate-300">
-            <a href="#capabilities" className="hover:text-[#2075CC] transition-colors">
-              Capabilities
-            </a>
-            <a href="#sdk" className="hover:text-[#2075CC] transition-colors">
-              SDK &amp; Pipelines
-            </a>
-            <a href="#governance" className="hover:text-[#2075CC] transition-colors">
-              Governance
-            </a>
-            <a
-              href="https://github.com/hardikkaurani/Evalium"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-[#2075CC] transition-colors"
-            >
-              Documentation
-            </a>
-          </nav>
-
-          <div className="flex items-center gap-3">
-            <div className="hidden sm:block">
-              <ThemeControl />
-            </div>
-            <Link
-              to={connected ? '/overview' : '/login'}
-              className="h-10 px-5 bg-[#2075CC] hover:bg-[#115AA4] text-white text-[14px] font-medium rounded-[4px] inline-flex items-center gap-2 transition-colors"
-            >
-              <span>{connected ? 'Open workspace' : 'Sign in'}</span>
-              <ArrowRight size={15} />
-            </Link>
-          </div>
-        </div>
-      </header>
-
+    <PublicLayout>
       {/* Full-Bleed Live Video Hero */}
       <section className="relative bg-[#0B1A2F] text-white overflow-hidden border-b border-[#1E3554]">
         <video
-          ref={videoRef}
           autoPlay
           loop
           muted
@@ -175,20 +112,11 @@ export default function Landing() {
           }}
         />
 
-        <div className="relative z-10 max-w-[1320px] mx-auto px-6 lg:px-12 pt-20 pb-16 lg:pt-28 lg:pb-24">
-          <div className="flex items-center justify-between gap-4 mb-8">
+        <div className={`relative z-10 ${PUBLIC_CONTAINER} pt-20 pb-16 lg:pt-28 lg:pb-24`}>
+          <div className="mb-8">
             <span className="inline-flex items-center px-3 py-1 text-[12px] font-medium tracking-[0.06em] uppercase text-[#93C5FD] bg-[#2075CC]/25 border border-[#2075CC]/50 rounded-[4px]">
               Institutional AI Evaluation Platform
             </span>
-            <button
-              type="button"
-              onClick={toggleVideo}
-              aria-label={videoPaused ? 'Play background video' : 'Pause background video'}
-              className="inline-flex items-center gap-2 px-3 py-1.5 text-[12px] font-medium text-slate-200 bg-white/10 hover:bg-white/15 border border-white/20 rounded-[4px] transition-colors"
-            >
-              {videoPaused ? <Play size={13} /> : <Pause size={13} />}
-              <span>{videoPaused ? 'Play ambient video' : 'Pause video'}</span>
-            </button>
           </div>
 
           <h1 className="text-[40px] sm:text-[56px] font-normal leading-[1.12] tracking-normal text-white max-w-[19ch]">
@@ -208,12 +136,12 @@ export default function Landing() {
               <span>{connected ? 'Go to workspace' : 'Connect workspace'}</span>
               <ArrowRight size={16} />
             </Link>
-            <a
-              href="#capabilities"
+            <Link
+              to="/capabilities"
               className="h-12 px-6 bg-transparent hover:bg-white/10 text-white border border-white/35 text-[14px] font-medium rounded-[4px] inline-flex items-center gap-2 transition-colors"
             >
               <span>Explore capabilities</span>
-            </a>
+            </Link>
           </div>
 
           {/* Institutional Metrics Bar */}
@@ -264,7 +192,7 @@ export default function Landing() {
 
       {/* Capabilities Grid */}
       <section id="capabilities" className="py-20 lg:py-28 bg-white dark:bg-[#0B1A2F]">
-        <div className="max-w-[1320px] mx-auto px-6 lg:px-12">
+        <div className={PUBLIC_CONTAINER}>
           <div className="max-w-[660px] mb-14">
             <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-[#2075CC] mb-3">
               Core Capabilities
@@ -316,7 +244,7 @@ export default function Landing() {
         id="sdk"
         className="py-20 lg:py-28 bg-[#F8FAFC] dark:bg-[#081324] border-y border-[#E5E7EB] dark:border-[#1E3554]"
       >
-        <div className="max-w-[1320px] mx-auto px-6 lg:px-12 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
+        <div className={`${PUBLIC_CONTAINER} grid grid-cols-1 lg:grid-cols-12 gap-12 items-center`}>
           <div className="lg:col-span-5">
             <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-[#2075CC] mb-3">
               Developer Workflow
@@ -364,7 +292,9 @@ export default function Landing() {
 
       {/* Governance & CTA Section */}
       <section id="governance" className="py-20 lg:py-24 bg-white dark:bg-[#0B1A2F]">
-        <div className="max-w-[1320px] mx-auto px-6 lg:px-12 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8">
+        <div
+          className={`${PUBLIC_CONTAINER} flex flex-col lg:flex-row lg:items-center lg:justify-between gap-8`}
+        >
           <div className="max-w-[600px]">
             <h2 className="text-[33px] font-normal leading-[1.15] text-black dark:text-white">
               Ready to standardize your AI evaluation?
@@ -385,32 +315,6 @@ export default function Landing() {
           </div>
         </div>
       </section>
-
-      {/* Institutional Footer */}
-      <footer className="border-t border-[#E5E7EB] dark:border-[#1E3554] bg-white dark:bg-[#0B1A2F] py-10">
-        <div className="max-w-[1320px] mx-auto px-6 lg:px-12 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
-          <div className="flex items-center gap-3">
-            <EvaliumLogo size={28} variant="tile" />
-            <span className="text-[14px] font-medium text-black dark:text-white">Evalium</span>
-            <span className="text-[13px] text-[#5B6472] dark:text-slate-400">
-              · Institutional AI Evaluation Infrastructure
-            </span>
-          </div>
-          <div className="flex items-center gap-6 text-[13px] text-[#5B6472] dark:text-slate-400">
-            <Link to="/login" className="hover:text-[#2075CC] transition-colors">
-              Sign in
-            </Link>
-            <a
-              href="https://github.com/hardikkaurani/Evalium"
-              target="_blank"
-              rel="noreferrer"
-              className="hover:text-[#2075CC] transition-colors"
-            >
-              GitHub
-            </a>
-          </div>
-        </div>
-      </footer>
-    </div>
+    </PublicLayout>
   );
 }

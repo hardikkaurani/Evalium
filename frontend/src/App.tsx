@@ -9,6 +9,7 @@ const Connect = lazy(() => import('./pages/Connect'));
 const OAuthCallback = lazy(() => import('./pages/OAuthCallback'));
 const Overview = lazy(() => import('./pages/Overview'));
 const Landing = lazy(() => import('./pages/Landing'));
+const PublicInfo = lazy(() => import('./pages/PublicInfo'));
 const ResourcePage = lazy(() => import('./pages/ResourcePage'));
 const ImportDataset = lazy(() =>
   import('./pages/EvaluationFlow').then((m) => ({ default: m.ImportDataset }))
@@ -83,6 +84,10 @@ export default function App() {
                   {['/login', '/register', '/forgot-password'].map((path) => (
                     <Route key={path} path={path} element={<Connect />} />
                   ))}
+                  <Route path="/capabilities" element={<PublicInfo kind="capabilities" />} />
+                  <Route path="/sdk-pipelines" element={<PublicInfo kind="sdk-pipelines" />} />
+                  <Route path="/governance" element={<PublicInfo kind="governance" />} />
+                  <Route path="/documentation" element={<PublicInfo kind="documentation" />} />
                   <Route path="/auth/callback" element={<OAuthCallback />} />
                   <Route element={<RootLayout />}>
                     <Route index element={<Overview />} />

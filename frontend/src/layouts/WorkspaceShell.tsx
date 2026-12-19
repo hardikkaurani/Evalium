@@ -66,11 +66,10 @@ export function ThemeControl() {
       <select
         className="theme-select-input"
         aria-label="Color theme"
-        value={theme}
+        value={theme === 'dark' ? 'system' : theme}
         onChange={(e) => setTheme(e.target.value as Theme)}
       >
         <option value="light">Light</option>
-        <option value="dark">Navy Dark</option>
         <option value="system">System</option>
       </select>
       <div className="theme-selector-arrow-slot absolute right-2.5 top-1/2 -translate-y-1/2 pointer-events-none flex items-center justify-center text-[#5B6472]">

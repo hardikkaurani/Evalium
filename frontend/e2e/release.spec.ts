@@ -54,7 +54,7 @@ test('API failure stays an error, malformed responses do not become empty or moc
 for(const theme of ['light','dark']) for(const width of [375,768,1440]){
   test(`all routes, overflow and accessibility · ${theme} · ${width}`,async({page})=>{
     test.setTimeout(240000);await page.setViewportSize({width,height:1000});await connect(page);
-    await page.getByLabel('Color theme').selectOption(theme);
+    await page.emulateMedia({colorScheme:theme as 'light'|'dark'});await page.getByLabel('Color theme').selectOption(theme==='dark'?'system':'light');
     const datasetList=await page.request.get(`/api/v1/datasets/?project_id=${project}`,{headers:{'X-API-Key':'ef_browser_test_only'}});
     const datasets=(await datasetList.json()).datasets;
     const evaluationList=await page.request.get(`/api/v1/experiments/?project_id=${project}`,{headers:{'X-API-Key':'ef_browser_test_only'}});
@@ -103,9 +103,9 @@ test('session invalidation, forbidden resources, network loss and rapid project 
 
 for(const theme of ['light','dark'])for(const width of [375,768,1440]){
   test(`connection routes and reduced motion · ${theme} · ${width}`,async({page})=>{
-    await page.setViewportSize({width,height:1000});await page.emulateMedia({reducedMotion:'reduce'});
+    await page.setViewportSize({width,height:1000});await page.emulateMedia({colorScheme:theme as 'light'|'dark',reducedMotion:'reduce'});
     for(const route of ['/login','/register','/forgot-password']){
-      await page.goto(route);await page.getByLabel('Color theme').selectOption(theme);
+      await page.goto(route);await page.getByLabel('Color theme').selectOption(theme==='dark'?'system':'light');
       await expect(page.getByRole('heading',{name:/Sign in to Evalium|Create your account|Reset your password/})).toBeVisible();
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
       expect((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations).toEqual([]);
@@ -133,4 +133,17 @@ test('authenticated SSE and polling fallback stop on navigation',async({page})=>
   page.on('request',r=>{if(r.url().includes('/jobs/44444444'))requests++;});
   await page.waitForTimeout(5500);
   expect(requests).toBe(0);
+});
+
+test('public marketing and documentation pages render without login and pass accessibility',async({page})=>{
+  await page.goto('/');
+  await expect(page.getByRole('button',{name:/pause.*video/i})).toHaveCount(0);
+  for(const [label,path] of [['Capabilities','/capabilities'],['SDK & Pipelines','/sdk-pipelines'],['Governance','/governance'],['Documentation','/documentation']]){
+    await page.getByRole('navigation',{name:'Primary navigation'}).getByRole('link',{name:label,exact:true}).click();
+    await expect(page).toHaveURL(new RegExp(`${path}$`));
+    await expect(page.locator('main h1')).toBeVisible();
+    expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
+    expect((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations).toEqual([]);
+  }
+  await expect(page.locator('video[src="/hero-video.mp4"]')).toBeVisible();
 });

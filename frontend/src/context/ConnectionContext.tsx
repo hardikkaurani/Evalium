@@ -14,18 +14,49 @@ export function ConnectionProvider({ children }: { children: ReactNode }) {
   const [connected, setConnected] = useState(DEMO_MODE);
   const [checking, setChecking] = useState(!DEMO_MODE && !!storedKey());
   const disconnect = useCallback(() => {
+    const activeKey = storedKey();
+    if (activeKey && !DEMO_MODE) {
+      client
+        .post('/auth/logout', null, { headers: { 'X-API-Key': activeKey } })
+        .catch(() => undefined);
+    }
     sessionStorage.removeItem(SESSION_KEY);
     sessionStorage.removeItem('evalforge_project');
     cache.clear();
     setConnected(false);
     setChecking(false);
+    try {
+      const channel = new BroadcastChannel('evalium_auth');
+      channel.postMessage({ type: 'logout' });
+      channel.close();
+    } catch {
+      // BroadcastChannel unavailable
+    }
   }, [cache]);
   useEffect(() => {
     // Remove credentials from the old, fabricated login flow.
     ['auth_token', 'auth_user', 'token'].forEach((key) => localStorage.removeItem(key));
     window.addEventListener('evalforge:disconnected', disconnect);
-    return () => window.removeEventListener('evalforge:disconnected', disconnect);
-  }, [disconnect]);
+    let channel: BroadcastChannel | null = null;
+    try {
+      channel = new BroadcastChannel('evalium_auth');
+      channel.onmessage = (event) => {
+        if (event.data?.type === 'logout') {
+          sessionStorage.removeItem(SESSION_KEY);
+          sessionStorage.removeItem('evalforge_project');
+          cache.clear();
+          setConnected(false);
+          setChecking(false);
+        }
+      };
+    } catch {
+      channel = null;
+    }
+    return () => {
+      window.removeEventListener('evalforge:disconnected', disconnect);
+      channel?.close();
+    };
+  }, [disconnect, cache]);
   useEffect(() => {
     const key = storedKey();
     if (!key || DEMO_MODE) return;

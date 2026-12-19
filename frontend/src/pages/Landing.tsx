@@ -197,7 +197,7 @@ export default function Landing() {
       >
         <div className={`${PUBLIC_CONTAINER} grid grid-cols-1 lg:grid-cols-12 gap-12 items-center`}>
           <div className="lg:col-span-5">
-            <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-[#2075CC] mb-3">
+            <div className="text-[12px] font-medium uppercase tracking-[0.06em] text-[#115AA4] dark:text-[#60A5FA] mb-3">
               Developer Workflow
             </div>
             <h2 className="text-[33px] font-normal leading-[1.15] text-black dark:text-white">
@@ -207,6 +207,28 @@ export default function Landing() {
               Trigger deterministic rubric runs from Python or REST APIs, inspect token-level judge
               reasoning in the workspace, and enforce quality thresholds before merging.
             </p>
+
+            <div className="mt-7 space-y-3 border-t border-[#E5E7EB] dark:border-[#1E3554] pt-6">
+              <div className="flex items-start justify-between gap-4 text-[14px]">
+                <span className="font-medium text-black dark:text-white">SDKs &amp; CLI</span>
+                <span className="font-mono text-[12px] text-[#5B6472] dark:text-slate-400 text-right">
+                  Python · TypeScript · Go · Java
+                </span>
+              </div>
+              <div className="flex items-start justify-between gap-4 text-[14px]">
+                <span className="font-medium text-black dark:text-white">CI/CD Release Gates</span>
+                <span className="font-mono text-[12px] text-[#5B6472] dark:text-slate-400 text-right">
+                  Block regressions on PRs
+                </span>
+              </div>
+              <div className="flex items-start justify-between gap-4 text-[14px]">
+                <span className="font-medium text-black dark:text-white">Judge Telemetry</span>
+                <span className="font-mono text-[12px] text-[#5B6472] dark:text-slate-400 text-right">
+                  CoT traces · Token cost · SSE
+                </span>
+              </div>
+            </div>
+
             <div className="mt-8 flex flex-wrap gap-4">
               <Link
                 to={connected ? '/developer' : '/login'}
@@ -214,6 +236,12 @@ export default function Landing() {
               >
                 <span>Get workspace API key</span>
                 <ArrowRight size={15} />
+              </Link>
+              <Link
+                to="/sdk-pipelines"
+                className="h-12 px-6 bg-white dark:bg-[#11223A] hover:bg-[#EFF6FF] dark:hover:bg-[#162B47] text-black dark:text-white border border-[#E5E7EB] dark:border-[#1E3554] text-[14px] font-medium rounded-[4px] inline-flex items-center gap-2 transition-colors"
+              >
+                <span>Explore SDK &amp; Pipelines</span>
               </Link>
             </div>
           </div>

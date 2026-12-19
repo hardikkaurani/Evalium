@@ -45,6 +45,24 @@ class EmailPasswordRegisterRequest(BaseModel):
     name: Optional[str] = None
 
 
+class ForgotPasswordRequest(BaseModel):
+    email: str
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+
+class DeleteAccountRequest(BaseModel):
+    password: str
+
+
 @router.get("/status", summary="Inspect available authentication methods")
 async def get_auth_status():
     """Returns availability status of configured authentication methods without exposing secrets."""
@@ -342,4 +360,131 @@ async def get_current_user_profile(
             ),
             "scopes": current_key.scopes,
         },
+    )
+
+
+def _extract_session_email(current_key: Any) -> Optional[str]:
+    key_name = getattr(current_key, "name", "") or ""
+    prefix = "User Session - "
+    if key_name.startswith(prefix):
+        return key_name[len(prefix) :].strip().lower()
+    return None
+
+
+@router.post("/logout", summary="Revoke current user session API key")
+async def logout_endpoint(
+    current_key: Any = Depends(get_current_api_key),
+    db: AsyncSession = Depends(get_db),
+):
+    """Revokes user-issued session keys on sign out without destroying shared workspace keys."""
+    key_id = getattr(current_key, "id", None)
+    key_name = getattr(current_key, "name", "") or ""
+    revoked = False
+    if key_id is not None and (
+        key_name.startswith("User Session - ") or key_name.startswith("Google OAuth - ")
+    ):
+        service = CredentialsAuthService()
+        await service.revoke_session_key(db, key_id)
+        revoked = True
+    return create_response(
+        success=True,
+        message="Signed out and session invalidated.",
+        data={"revoked": revoked},
+    )
+
+
+@router.post("/forgot-password", summary="Request a password reset")
+async def forgot_password_endpoint(
+    payload: ForgotPasswordRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Initiates password reset without revealing whether the email exists."""
+    service = CredentialsAuthService()
+    await service.request_password_reset(db, payload.email)
+    return create_response(
+        success=True,
+        message="If an account with that email exists, password reset instructions have been issued.",
+        data={"accepted": True},
+    )
+
+
+@router.post("/reset-password", summary="Reset password using a single-use token")
+async def reset_password_endpoint(
+    payload: ResetPasswordRequest,
+    db: AsyncSession = Depends(get_db),
+):
+    """Resets password with a valid token and invalidates all active sessions."""
+    service = CredentialsAuthService()
+    try:
+        await service.reset_password(db, payload.token, payload.new_password)
+    except OAuthVerificationException as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    return create_response(
+        success=True,
+        message="Password updated. Please sign in with your new password.",
+        data={"reset": True},
+    )
+
+
+@router.post("/change-password", summary="Change password and rotate session key")
+async def change_password_endpoint(
+    payload: ChangePasswordRequest,
+    current_key: Any = Depends(get_current_api_key),
+    db: AsyncSession = Depends(get_db),
+):
+    """Updates password for email/password accounts and rotates the active session key."""
+    email = _extract_session_email(current_key)
+    if not email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Password changes are only available for email/password accounts.",
+        )
+    service = CredentialsAuthService()
+    try:
+        session_res = await service.change_password(
+            db,
+            email=email,
+            current_password=payload.current_password,
+            new_password=payload.new_password,
+        )
+    except OAuthVerificationException as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    return create_response(
+        success=True,
+        message="Password changed and session rotated.",
+        data=session_res.model_dump(),
+    )
+
+
+@router.delete("/account", summary="Deactivate account and revoke all sessions")
+async def delete_account_endpoint(
+    payload: DeleteAccountRequest,
+    current_key: Any = Depends(get_current_api_key),
+    db: AsyncSession = Depends(get_db),
+):
+    """Deactivates the authenticated user's credential account and revokes all sessions."""
+    email = _extract_session_email(current_key)
+    if not email:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Account deletion via password is only available for email/password accounts.",
+        )
+    service = CredentialsAuthService()
+    try:
+        await service.delete_account(db, email=email, password=payload.password)
+    except OAuthVerificationException as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
+    return create_response(
+        success=True,
+        message="Account deactivated and all active sessions revoked.",
+        data={"deleted": True},
     )

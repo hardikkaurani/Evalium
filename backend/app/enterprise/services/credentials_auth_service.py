@@ -2,18 +2,20 @@ import hashlib
 import hmac
 import re
 import secrets
+import time
 import uuid
 from typing import Optional
 
 import structlog
-from sqlalchemy import select
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.core.redis import redis_manager
 from app.enterprise.exceptions import (
     OAuthConflictException,
     OAuthVerificationException,
 )
-from app.enterprise.models import Membership, UserCredential
+from app.enterprise.models import EnterpriseAPIKey, Membership, UserCredential
 from app.enterprise.schemas import OAuthSessionResponse
 from app.enterprise.services.apikey_service import EnterpriseAPIKeyService
 from app.enterprise.services.organization_service import OrganizationService
@@ -258,3 +260,185 @@ class CredentialsAuthService:
             expires_at=key_record.expires_at,
             return_to="/overview",
         )
+
+    _IN_MEMORY_RESET_TOKENS: dict[str, tuple[str, float]] = {}
+    RESET_TOKEN_TTL_SECONDS = 900  # 15 minutes
+
+    async def revoke_session_key(self, db: AsyncSession, key_id: uuid.UUID) -> None:
+        """Revokes a single session API key on logout."""
+        await db.execute(
+            update(EnterpriseAPIKey)
+            .where(EnterpriseAPIKey.id == key_id)
+            .values(is_active=False)
+        )
+        await db.commit()
+
+    async def revoke_user_sessions(self, db: AsyncSession, email: str) -> None:
+        """Revokes all active session API keys issued for the specified user email."""
+        clean_email = email.strip().lower()
+        session_prefix = f"User Session - {clean_email}"
+        await db.execute(
+            update(EnterpriseAPIKey)
+            .where(EnterpriseAPIKey.name == session_prefix)
+            .values(is_active=False)
+        )
+        await db.flush()
+
+    async def request_password_reset(
+        self, db: AsyncSession, email: str
+    ) -> Optional[str]:
+        """Generates a single-use password reset token if the account exists.
+
+        Returns the raw token only for internal callers; HTTP endpoints must never
+        expose it in responses or logs.
+        """
+        if not email or not isinstance(email, str):
+            return None
+        clean_email = email.strip().lower()
+        if not EMAIL_REGEX.match(clean_email):
+            return None
+
+        stmt = select(UserCredential).where(
+            UserCredential.email == clean_email,
+            UserCredential.is_active.is_(True),
+        )
+        res = await db.execute(stmt)
+        credential = res.scalar_one_or_none()
+        if not credential:
+            return None
+
+        raw_token = secrets.token_urlsafe(32)
+        token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
+        expires_at = time.time() + self.RESET_TOKEN_TTL_SECONDS
+
+        client = None
+        try:
+            client = redis_manager.get_client()
+        except Exception:
+            client = None
+
+        if client:
+            await client.set(
+                f"pwd_reset:{token_hash}",
+                clean_email,
+                ex=self.RESET_TOKEN_TTL_SECONDS,
+            )
+        else:
+            self._IN_MEMORY_RESET_TOKENS[token_hash] = (clean_email, expires_at)
+
+        logger.info("Password reset requested", user_id=str(credential.user_id))
+        return raw_token
+
+    async def reset_password(
+        self, db: AsyncSession, token: str, new_password: str
+    ) -> None:
+        """Validates a single-use reset token, updates password, and revokes sessions."""
+        if not token or not isinstance(token, str):
+            raise OAuthVerificationException("Invalid or expired password reset token.")
+        if (
+            not new_password
+            or not isinstance(new_password, str)
+            or len(new_password) < 8
+        ):
+            raise OAuthVerificationException(
+                "Password must be at least 8 characters long."
+            )
+
+        token_hash = hashlib.sha256(token.strip().encode("utf-8")).hexdigest()
+        target_email: Optional[str] = None
+
+        client = None
+        try:
+            client = redis_manager.get_client()
+        except Exception:
+            client = None
+
+        if client:
+            key = f"pwd_reset:{token_hash}"
+            val = await client.get(key)
+            if val:
+                target_email = val.decode("utf-8") if isinstance(val, bytes) else val
+                await client.delete(key)
+        else:
+            entry = self._IN_MEMORY_RESET_TOKENS.pop(token_hash, None)
+            if entry and entry[1] >= time.time():
+                target_email = entry[0]
+
+        if not target_email:
+            raise OAuthVerificationException("Invalid or expired password reset token.")
+
+        stmt = select(UserCredential).where(
+            UserCredential.email == target_email,
+            UserCredential.is_active.is_(True),
+        )
+        res = await db.execute(stmt)
+        credential = res.scalar_one_or_none()
+        if not credential:
+            raise OAuthVerificationException("Invalid or expired password reset token.")
+
+        pwd_hash, salt = self.hash_password(new_password)
+        credential.password_hash = pwd_hash
+        credential.salt = salt
+        await self.revoke_user_sessions(db, target_email)
+        await db.commit()
+        logger.info(
+            "Password reset completed and active sessions revoked",
+            user_id=str(credential.user_id),
+        )
+
+    async def change_password(
+        self,
+        db: AsyncSession,
+        email: str,
+        current_password: str,
+        new_password: str,
+    ) -> OAuthSessionResponse:
+        """Verifies current password, updates hash, revokes old keys, and rotates session."""
+        if not current_password or not new_password or len(new_password) < 8:
+            raise OAuthVerificationException(
+                "Current password and a new password (min 8 chars) are required."
+            )
+
+        clean_email = email.strip().lower()
+        stmt = select(UserCredential).where(
+            UserCredential.email == clean_email,
+            UserCredential.is_active.is_(True),
+        )
+        res = await db.execute(stmt)
+        credential = res.scalar_one_or_none()
+        if not credential or not self.verify_password(
+            current_password, credential.password_hash, credential.salt
+        ):
+            raise OAuthVerificationException("Current password is incorrect.")
+
+        pwd_hash, salt = self.hash_password(new_password)
+        credential.password_hash = pwd_hash
+        credential.salt = salt
+        await self.revoke_user_sessions(db, clean_email)
+        await db.commit()
+
+        return await self.login_user(db, email=clean_email, password=new_password)
+
+    async def delete_account(self, db: AsyncSession, email: str, password: str) -> None:
+        """Deactivates a credential account after password verification and revokes sessions."""
+        if not password:
+            raise OAuthVerificationException(
+                "Password confirmation is required to delete your account."
+            )
+
+        clean_email = email.strip().lower()
+        stmt = select(UserCredential).where(
+            UserCredential.email == clean_email,
+            UserCredential.is_active.is_(True),
+        )
+        res = await db.execute(stmt)
+        credential = res.scalar_one_or_none()
+        if not credential or not self.verify_password(
+            password, credential.password_hash, credential.salt
+        ):
+            raise OAuthVerificationException("Invalid password.")
+
+        credential.is_active = False
+        await self.revoke_user_sessions(db, clean_email)
+        await db.commit()
+        logger.info("User account deactivated", user_id=str(credential.user_id))

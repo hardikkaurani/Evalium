@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { Link, Navigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useLocation, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, KeyRound, Loader2 } from 'lucide-react';
 import { useConnection } from '../context/ConnectionContext';
 import { ThemeControl } from '../layouts/WorkspaceShell';
@@ -7,18 +7,37 @@ import { EvaliumLogo } from '../components/EvaliumLogo';
 import { ErrorNotice } from '../components/ui';
 import { client } from '../services/client';
 
+function safeReturnTo(candidate: unknown): string {
+  if (typeof candidate === 'string' && candidate.startsWith('/') && !candidate.startsWith('//')) {
+    return candidate;
+  }
+  return '/overview';
+}
+
 export default function Connect() {
   const { connected, connect } = useConnection();
+  const location = useLocation();
   const [searchParams] = useSearchParams();
+  const initialMode =
+    location.pathname === '/register'
+      ? 'register'
+      : location.pathname === '/forgot-password'
+        ? 'forgot'
+        : 'login';
   const [authMethod, setAuthMethod] = useState<'credentials' | 'apikey'>('credentials');
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const [mode, setMode] = useState<'login' | 'register' | 'forgot'>(initialMode);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [resetToken, setResetToken] = useState('');
+  const [resetRequested, setResetRequested] = useState(false);
+  const [resetMessage, setResetMessage] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [name, setName] = useState('');
   const [key, setKey] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<unknown>(null);
+
+  const redirectTarget = safeReturnTo((location.state as { from?: string } | null)?.from);
 
   const oauthError = searchParams.get('error');
   const getOAuthErrorMessage = (err: string | null): string | null => {
@@ -41,11 +60,13 @@ export default function Connect() {
     }
   };
 
-  if (connected) return <Navigate to="/overview" replace />;
+  if (connected) return <Navigate to={redirectTarget} replace />;
 
   const startGoogleLogin = () => {
     const backendUrl = (import.meta.env.VITE_API_URL || '/api/v1').replace(/\/$/, '');
-    window.location.href = `${backendUrl}/auth/google/start`;
+    const query =
+      redirectTarget !== '/overview' ? `?return_to=${encodeURIComponent(redirectTarget)}` : '';
+    window.location.href = `${backendUrl}/auth/google/start${query}`;
   };
 
   const submitApiKey = async (event: FormEvent) => {
@@ -68,8 +89,28 @@ export default function Connect() {
     if (busy) return;
     setBusy(true);
     setError(null);
+    setResetMessage(null);
     try {
-      if (mode === 'register') {
+      if (mode === 'forgot') {
+        if (!resetRequested) {
+          const resp = await client.post('/auth/forgot-password', { email: email.trim() });
+          setResetRequested(true);
+          setResetMessage(
+            resp.data?.message ||
+              'If an account with that email exists, password reset instructions have been issued.'
+          );
+        } else {
+          await client.post('/auth/reset-password', {
+            token: resetToken.trim(),
+            new_password: password,
+          });
+          setMode('login');
+          setResetRequested(false);
+          setResetToken('');
+          setPassword('');
+          setResetMessage('Password updated. Sign in with your new password.');
+        }
+      } else if (mode === 'register') {
         const resp = await client.post('/auth/register', {
           email: email.trim(),
           password,
@@ -183,12 +224,16 @@ export default function Connect() {
                 ? 'Connect workspace key'
                 : mode === 'login'
                   ? 'Sign in to Evalium'
-                  : 'Create your account'}
+                  : mode === 'register'
+                    ? 'Create your account'
+                    : 'Reset your password'}
             </h1>
             <p className="mt-2 text-[15px] leading-[1.5] text-[#5B6472] dark:text-slate-400">
               {authMethod === 'apikey'
                 ? 'Enter a provisioned workspace API key to access your projects.'
-                : 'Access your datasets, evaluation runs, and LLM judge metrics.'}
+                : mode === 'forgot'
+                  ? 'Enter your email address to request a reset token or apply a new password.'
+                  : 'Access your datasets, evaluation runs, and LLM judge metrics.'}
             </p>
           </div>
 
@@ -202,6 +247,14 @@ export default function Connect() {
             <>
               <form className="space-y-5" onSubmit={submitCredentials}>
                 {error !== null && <ErrorNotice error={error} />}
+                {resetMessage && (
+                  <div
+                    role="status"
+                    className="p-3.5 text-[13px] text-[#0F766E] dark:text-[#2DD4BF] bg-[#F0FDFA] dark:bg-[#0F766E]/15 border border-[#99F6E4] dark:border-[#0F766E]/40 rounded-[4px]"
+                  >
+                    {resetMessage}
+                  </div>
+                )}
 
                 {mode === 'register' && (
                   <div>
@@ -215,68 +268,121 @@ export default function Connect() {
                       id="auth-name"
                       type="text"
                       autoComplete="name"
-                      placeholder="Your name"
                       value={name}
                       onChange={(e) => setName(e.target.value)}
-                      className="w-full h-12 px-4 text-[15px] bg-white dark:bg-[#11223A] text-black dark:text-white border border-[#E5E7EB] dark:border-[#1E3554] rounded-[4px] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#2075CC] transition-colors"
+                      className="w-full h-12 px-4 text-[15px] bg-white dark:bg-[#11223A] text-black dark:text-white border border-[#E5E7EB] dark:border-[#1E3554] rounded-[4px] focus:outline-none focus:border-[#2075CC] transition-colors"
                     />
                   </div>
                 )}
 
-                <div>
-                  <label
-                    htmlFor="auth-email"
-                    className="block text-[12px] font-medium uppercase tracking-[0.06em] text-[#5B6472] dark:text-slate-300 mb-2"
-                  >
-                    Email Address
-                  </label>
-                  <input
-                    id="auth-email"
-                    type="email"
-                    autoComplete="email"
-                    required
-                    placeholder="you@domain.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className="w-full h-12 px-4 text-[15px] bg-white dark:bg-[#11223A] text-black dark:text-white border border-[#E5E7EB] dark:border-[#1E3554] rounded-[4px] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#2075CC] transition-colors"
-                  />
-                </div>
-
-                <div>
-                  <div className="flex items-center justify-between mb-2">
+                {(mode !== 'forgot' || !resetRequested) && (
+                  <div>
                     <label
-                      htmlFor="auth-password"
-                      className="block text-[12px] font-medium uppercase tracking-[0.06em] text-[#5B6472] dark:text-slate-300"
+                      htmlFor="auth-email"
+                      className="block text-[12px] font-medium uppercase tracking-[0.06em] text-[#5B6472] dark:text-slate-300 mb-2"
                     >
-                      Password
+                      Email Address
                     </label>
-                    <button
-                      type="button"
-                      onClick={() => setShowPassword((prev) => !prev)}
-                      className="text-[12px] font-medium text-[#115AA4] dark:text-[#60A5FA] hover:underline"
-                    >
-                      {showPassword ? 'Hide' : 'Show'}
-                    </button>
+                    <input
+                      id="auth-email"
+                      type="email"
+                      autoComplete="email"
+                      required
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="w-full h-12 px-4 text-[15px] bg-white dark:bg-[#11223A] text-black dark:text-white border border-[#E5E7EB] dark:border-[#1E3554] rounded-[4px] focus:outline-none focus:border-[#2075CC] transition-colors"
+                    />
                   </div>
-                  <input
-                    id="auth-password"
-                    type={showPassword ? 'text' : 'password'}
-                    autoComplete={mode === 'register' ? 'new-password' : 'current-password'}
-                    required
-                    placeholder={mode === 'register' ? 'At least 8 characters' : '••••••••'}
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    className="w-full h-12 px-4 text-[15px] bg-white dark:bg-[#11223A] text-black dark:text-white border border-[#E5E7EB] dark:border-[#1E3554] rounded-[4px] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#2075CC] transition-colors"
-                  />
-                </div>
+                )}
+
+                {mode === 'forgot' && resetRequested && (
+                  <div>
+                    <label
+                      htmlFor="auth-reset-token"
+                      className="block text-[12px] font-medium uppercase tracking-[0.06em] text-[#5B6472] dark:text-slate-300 mb-2"
+                    >
+                      Reset Token
+                    </label>
+                    <input
+                      id="auth-reset-token"
+                      type="text"
+                      autoComplete="one-time-code"
+                      required
+                      value={resetToken}
+                      onChange={(e) => setResetToken(e.target.value)}
+                      className="w-full h-12 px-4 font-mono text-[14px] bg-white dark:bg-[#11223A] text-black dark:text-white border border-[#E5E7EB] dark:border-[#1E3554] rounded-[4px] focus:outline-none focus:border-[#2075CC] transition-colors"
+                    />
+                  </div>
+                )}
+
+                {(mode !== 'forgot' || resetRequested) && (
+                  <div>
+                    <div className="flex items-center justify-between mb-2">
+                      <label
+                        htmlFor="auth-password"
+                        className="block text-[12px] font-medium uppercase tracking-[0.06em] text-[#5B6472] dark:text-slate-300"
+                      >
+                        {mode === 'forgot' ? 'New Password' : 'Password'}
+                      </label>
+                      <button
+                        type="button"
+                        onClick={() => setShowPassword((prev) => !prev)}
+                        className="text-[12px] font-medium text-[#115AA4] dark:text-[#60A5FA] hover:underline"
+                      >
+                        {showPassword ? 'Hide' : 'Show'}
+                      </button>
+                    </div>
+                    <input
+                      id="auth-password"
+                      type={showPassword ? 'text' : 'password'}
+                      autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                      required
+                      minLength={mode === 'login' ? undefined : 8}
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="w-full h-12 px-4 text-[15px] bg-white dark:bg-[#11223A] text-black dark:text-white border border-[#E5E7EB] dark:border-[#1E3554] rounded-[4px] focus:outline-none focus:border-[#2075CC] transition-colors"
+                    />
+                    {mode === 'login' && (
+                      <div className="mt-2 text-right">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setMode('forgot');
+                            setResetRequested(false);
+                            setError(null);
+                            setResetMessage(null);
+                          }}
+                          className="text-[12px] font-medium text-[#115AA4] dark:text-[#60A5FA] hover:underline"
+                        >
+                          Forgot password?
+                        </button>
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 <button
                   type="submit"
-                  disabled={busy || !email.trim() || !password}
+                  disabled={
+                    busy ||
+                    (mode === 'forgot'
+                      ? resetRequested
+                        ? !resetToken.trim() || password.length < 8
+                        : !email.trim()
+                      : !email.trim() || !password)
+                  }
                   className="w-full h-12 px-6 bg-[#2075CC] hover:bg-[#115AA4] disabled:opacity-55 text-white text-[14px] font-medium rounded-[4px] inline-flex items-center justify-center gap-2 transition-colors"
                 >
                   {busy && <Loader2 size={16} className="spin" />}
-                  <span>{mode === 'login' ? 'Sign in' : 'Create account'}</span>
+                  <span>
+                    {mode === 'login'
+                      ? 'Sign in'
+                      : mode === 'register'
+                        ? 'Create account'
+                        : resetRequested
+                          ? 'Update password'
+                          : 'Request reset token'}
+                  </span>
                 </button>
               </form>
 
@@ -315,12 +421,18 @@ export default function Connect() {
 
               <div className="mt-8 pt-6 border-t border-[#E5E7EB] dark:border-[#1E3554] text-center space-y-3">
                 <p className="text-[14px] text-[#5B6472] dark:text-slate-400">
-                  {mode === 'login' ? "Don't have an account? " : 'Already have an account? '}
+                  {mode === 'login'
+                    ? "Don't have an account? "
+                    : mode === 'register'
+                      ? 'Already have an account? '
+                      : 'Remembered your password? '}
                   <button
                     type="button"
                     onClick={() => {
                       setMode(mode === 'login' ? 'register' : 'login');
+                      setResetRequested(false);
                       setError(null);
+                      setResetMessage(null);
                     }}
                     className="font-medium text-black dark:text-white hover:text-[#2075CC] underline underline-offset-4"
                   >
@@ -356,10 +468,9 @@ export default function Connect() {
                   autoComplete="off"
                   spellCheck={false}
                   required
-                  placeholder="ef_ent_..."
                   value={key}
                   onChange={(e) => setKey(e.target.value)}
-                  className="w-full h-12 px-4 font-mono text-[14px] bg-white dark:bg-[#11223A] text-black dark:text-white border border-[#E5E7EB] dark:border-[#1E3554] rounded-[4px] placeholder:text-[#9CA3AF] focus:outline-none focus:border-[#2075CC] transition-colors"
+                  className="w-full h-12 px-4 font-mono text-[14px] bg-white dark:bg-[#11223A] text-black dark:text-white border border-[#E5E7EB] dark:border-[#1E3554] rounded-[4px] focus:outline-none focus:border-[#2075CC] transition-colors"
                 />
                 <p className="mt-2 text-[12px] text-[#5B6472] dark:text-slate-400">
                   Stored for this browser session only. Disconnect to remove it.

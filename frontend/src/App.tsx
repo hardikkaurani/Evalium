@@ -49,7 +49,9 @@ function RootLayout() {
     if (location.pathname === '/' || location.pathname === '/landing') {
       return <Landing />;
     }
-    return <Navigate to="/login" replace />;
+    return (
+      <Navigate to="/login" state={{ from: `${location.pathname}${location.search}` }} replace />
+    );
   }
   return <Shell />;
 }

@@ -106,7 +106,7 @@ for(const theme of ['light','dark'])for(const width of [375,768,1440]){
     await page.setViewportSize({width,height:1000});await page.emulateMedia({colorScheme:theme as 'light'|'dark',reducedMotion:'reduce'});
     for(const route of ['/login','/register','/forgot-password']){
       await page.goto(route);await page.getByLabel('Color theme').selectOption(theme==='dark'?'system':'light');
-      await expect(page.getByRole('heading',{name:'Sign in to Evalium'})).toBeVisible();
+      await expect(page.getByRole('heading',{name:/Sign in to Evalium|Create your account|Reset your password/})).toBeVisible();
       expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1)).toBeTruthy();
       expect((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations).toEqual([]);
       await page.screenshot({path:`test-results/routes/${theme}-${width}-${route.slice(1)}.png`,fullPage:true});

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -12,7 +12,7 @@ import {
 } from '../components/ui';
 import { useConnection } from '../context/ConnectionContext';
 import { ThemeControl, useProject } from '../layouts/WorkspaceShell';
-import { API_URL, client, DEMO_MODE, getRecord } from '../services/client';
+import { API_URL, client, DEMO_MODE, getRecord, unwrap } from '../services/client';
 export function WorkspaceSettingsPage() {
   const { project } = useProject();
   const cache = useQueryClient();
@@ -117,17 +117,57 @@ export function WorkspaceSettingsPage() {
   );
 }
 export function ConnectionPage() {
-  const { disconnect } = useConnection();
+  const { connect, disconnect } = useConnection();
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [pwdStatus, setPwdStatus] = useState<string | null>(null);
+  const [pwdError, setPwdError] = useState<unknown>(null);
+  const [deletePassword, setDeletePassword] = useState('');
+  const [deleteError, setDeleteError] = useState<unknown>(null);
+
   const query = useQuery({
     queryKey: ['connection'],
     queryFn: ({ signal }) => getRecord('/connection', signal),
     enabled: !DEMO_MODE,
   });
+
+  const handlePasswordChange = async (event: FormEvent) => {
+    event.preventDefault();
+    setPwdError(null);
+    setPwdStatus(null);
+    try {
+      const res = await client.post('/auth/change-password', {
+        current_password: currentPassword,
+        new_password: newPassword,
+      });
+      const data = unwrap(res.data) as { api_key?: string } | null;
+      if (data?.api_key) {
+        await connect(data.api_key);
+      }
+      setCurrentPassword('');
+      setNewPassword('');
+      setPwdStatus('Password updated and active session key rotated.');
+    } catch (e) {
+      setPwdError(e);
+    }
+  };
+
+  const handleDeleteAccount = async (event: FormEvent) => {
+    event.preventDefault();
+    setDeleteError(null);
+    try {
+      await client.delete('/auth/account', { data: { password: deletePassword } });
+      disconnect();
+    } catch (e) {
+      setDeleteError(e);
+    }
+  };
+
   return (
     <div className="page form-width">
       <PageHeader
         title="Connection settings"
-        description="This workspace uses an API key rather than a personal account."
+        description="Manage your active workspace session, password, and account lifecycle."
       />
       <Panel title="Current connection">
         <div className="panel-body form-stack">
@@ -145,8 +185,8 @@ export function ConnectionPage() {
             <RecordDetails record={query.data} />
           )}
           <p className="muted">
-            The API key is kept for this browser session. Disconnecting removes it and clears cached
-            workspace data.
+            The API key is kept for this browser session. Disconnecting revokes it on the server and
+            clears cached workspace data.
           </p>
           <div>
             <Button variant="danger" onClick={disconnect}>
@@ -155,6 +195,78 @@ export function ConnectionPage() {
           </div>
         </div>
       </Panel>
+      {!DEMO_MODE && (
+        <>
+          <Panel title="Change password">
+            <form className="panel-body form-stack" onSubmit={handlePasswordChange}>
+              {pwdError !== null && <ErrorNotice error={pwdError} />}
+              {pwdStatus && (
+                <div role="status" className="notice">
+                  {pwdStatus}
+                </div>
+              )}
+              <Field label="Current password">
+                {(id) => (
+                  <input
+                    id={id}
+                    className="input"
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                  />
+                )}
+              </Field>
+              <Field label="New password">
+                {(id) => (
+                  <input
+                    id={id}
+                    className="input"
+                    type="password"
+                    autoComplete="new-password"
+                    minLength={8}
+                    required
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                  />
+                )}
+              </Field>
+              <div>
+                <Button type="submit" disabled={!currentPassword || newPassword.length < 8}>
+                  Update password
+                </Button>
+              </div>
+            </form>
+          </Panel>
+          <Panel title="Delete account">
+            <form className="panel-body form-stack" onSubmit={handleDeleteAccount}>
+              {deleteError !== null && <ErrorNotice error={deleteError} />}
+              <p className="muted">
+                Deactivates your email/password login and revokes all active session keys.
+              </p>
+              <Field label="Confirm password">
+                {(id) => (
+                  <input
+                    id={id}
+                    className="input"
+                    type="password"
+                    autoComplete="current-password"
+                    required
+                    value={deletePassword}
+                    onChange={(e) => setDeletePassword(e.target.value)}
+                  />
+                )}
+              </Field>
+              <div>
+                <Button variant="danger" type="submit" disabled={!deletePassword}>
+                  Delete account
+                </Button>
+              </div>
+            </form>
+          </Panel>
+        </>
+      )}
     </div>
   );
 }

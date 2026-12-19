@@ -18,19 +18,44 @@ def _utcnow_naive() -> datetime:
     return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
+def _normalize_uuid(value: Any, field_name: str = "id") -> uuid.UUID:
+    """Normalizes a UUID or UUID string into a uuid.UUID instance at the service boundary."""
+    if isinstance(value, uuid.UUID):
+        return value
+    if value is None:
+        raise TenantAccessViolationException(
+            f"Invalid {field_name}: value is required."
+        )
+    try:
+        return uuid.UUID(str(value).strip())
+    except (ValueError, TypeError, AttributeError) as exc:
+        raise TenantAccessViolationException(
+            f"Invalid {field_name}: '{value}' is not a valid UUID."
+        ) from exc
+
+
+def _normalize_optional_uuid(value: Any, field_name: str = "id") -> Optional[uuid.UUID]:
+    """Normalizes an optional UUID or UUID string into uuid.UUID or None."""
+    if value is None:
+        return None
+    return _normalize_uuid(value, field_name)
+
+
 class OrganizationService:
     """Manages multi-tenant organizations, onboarding, custom domains, branding, memberships, and RBAC."""
 
     async def _get_or_create_default_role(
-        self, db: AsyncSession, org_id: Optional[uuid.UUID], role_name: str
+        self, db: AsyncSession, org_id: Optional[uuid.UUID | str], role_name: str
     ) -> Role:
         """Retrieves or creates system roles (Owner, Admin, Member, Viewer)."""
-        if org_id:
+        normalized_org_id = _normalize_optional_uuid(org_id, "organization_id")
+        if normalized_org_id:
             stmt = (
                 select(Role)
                 .where(Role.name == role_name)
                 .where(
-                    (Role.organization_id == org_id) | (Role.organization_id.is_(None))
+                    (Role.organization_id == normalized_org_id)
+                    | (Role.organization_id.is_(None))
                 )
                 .order_by(Role.organization_id.desc().nullslast())
             )
@@ -64,7 +89,7 @@ class OrganizationService:
             perms = permissions_map.get(role_name, ["org:read"])
             role = Role(
                 id=uuid.uuid4(),
-                organization_id=org_id,
+                organization_id=normalized_org_id,
                 name=role_name,
                 permissions=perms,
                 created_at=_utcnow_naive(),
@@ -124,10 +149,11 @@ class OrganizationService:
             raise
 
     async def get_organization(
-        self, db: AsyncSession, org_id: uuid.UUID
+        self, db: AsyncSession, org_id: uuid.UUID | str
     ) -> Optional[Organization]:
         """Retrieves organization details."""
-        stmt = select(Organization).where(Organization.id == org_id)
+        org_uuid = _normalize_uuid(org_id, "organization_id")
+        stmt = select(Organization).where(Organization.id == org_uuid)
         res = await db.execute(stmt)
         return res.scalar_one_or_none()
 
@@ -423,17 +449,19 @@ class OrganizationService:
     async def update_member_role(
         self,
         db: AsyncSession,
-        org_id: uuid.UUID,
-        membership_id: uuid.UUID,
+        org_id: uuid.UUID | str,
+        membership_id: uuid.UUID | str,
         new_role_name: str,
     ) -> Membership:
         """Updates a member role while preserving the sole-owner invariant."""
+        org_uuid = _normalize_uuid(org_id, "organization_id")
+        membership_uuid = _normalize_uuid(membership_id, "membership_id")
         stmt = (
             select(Membership)
             .options(selectinload(Membership.role))
             .where(
-                Membership.id == membership_id,
-                Membership.organization_id == org_id,
+                Membership.id == membership_uuid,
+                Membership.organization_id == org_uuid,
             )
         )
         res = await db.execute(stmt)
@@ -447,12 +475,20 @@ class OrganizationService:
             and membership.role.name == "Owner"
             and new_role_name != "Owner"
         ):
-            owner_role_stmt = select(Role.id).where(Role.name == "Owner")
+            owner_role_stmt = (
+                select(Role.id)
+                .where(Role.name == "Owner")
+                .where(
+                    (Role.organization_id == org_uuid)
+                    | (Role.organization_id.is_(None))
+                )
+                .order_by(Role.organization_id.desc().nullslast())
+            )
             owner_role_res = await db.execute(owner_role_stmt)
-            owner_role_id = owner_role_res.scalar_one_or_none()
+            owner_role_id = owner_role_res.scalars().first()
 
             count_stmt = select(sa.func.count(Membership.id)).where(
-                Membership.organization_id == org_id,
+                Membership.organization_id == org_uuid,
                 Membership.role_id == owner_role_id,
                 Membership.is_active.is_(True),
             )
@@ -464,7 +500,9 @@ class OrganizationService:
                     "Cannot demote the sole Owner of an organization. Transfer ownership or promote another Owner first."
                 )
 
-        target_role = await self._get_or_create_default_role(db, org_id, new_role_name)
+        target_role = await self._get_or_create_default_role(
+            db, org_uuid, new_role_name
+        )
         membership.role = target_role
         membership.role_id = target_role.id
         membership.updated_at = _utcnow_naive()
@@ -472,21 +510,23 @@ class OrganizationService:
         stmt_reload = (
             select(Membership)
             .options(selectinload(Membership.role))
-            .where(Membership.id == membership_id)
+            .where(Membership.id == membership_uuid)
         )
         res_reload = await db.execute(stmt_reload)
         return res_reload.scalar_one()
 
     async def remove_member(
-        self, db: AsyncSession, org_id: uuid.UUID, membership_id: uuid.UUID
+        self, db: AsyncSession, org_id: uuid.UUID | str, membership_id: uuid.UUID | str
     ) -> bool:
         """Removes a member from an organization, preventing deletion of the sole Owner."""
+        org_uuid = _normalize_uuid(org_id, "organization_id")
+        membership_uuid = _normalize_uuid(membership_id, "membership_id")
         stmt = (
             select(Membership)
             .options(selectinload(Membership.role))
             .where(
-                Membership.id == membership_id,
-                Membership.organization_id == org_id,
+                Membership.id == membership_uuid,
+                Membership.organization_id == org_uuid,
             )
         )
         res = await db.execute(stmt)
@@ -496,11 +536,14 @@ class OrganizationService:
 
         # If member is an Owner, check if other Owners exist
         if membership.role and membership.role.name == "Owner":
+            membership_org_uuid = _normalize_optional_uuid(
+                membership.organization_id, "organization_id"
+            )
             owner_role_stmt = (
                 select(Role.id)
                 .where(Role.name == "Owner")
                 .where(
-                    (Role.organization_id == membership.organization_id)
+                    (Role.organization_id == membership_org_uuid)
                     | (Role.organization_id.is_(None))
                 )
                 .order_by(Role.organization_id.desc().nullslast())
@@ -509,7 +552,7 @@ class OrganizationService:
             owner_role_id = owner_role_res.scalars().first()
 
             count_stmt = select(sa.func.count(Membership.id)).where(
-                Membership.organization_id == org_id,
+                Membership.organization_id == org_uuid,
                 Membership.role_id == owner_role_id,
                 Membership.is_active.is_(True),
             )

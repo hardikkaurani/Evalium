@@ -1,3 +1,4 @@
+import uuid
 from typing import Any, AsyncGenerator, Optional
 
 import structlog
@@ -43,10 +44,21 @@ async def validate_api_key(token: str, db: AsyncSession):
 
 
 def extract_workspace_id(api_key_record: Any) -> Optional[str]:
-    """Safely extract workspace_id string from authenticated API key record."""
-    if api_key_record and getattr(api_key_record, "workspace_id", None):
-        return str(api_key_record.workspace_id)
-    return None
+    """Safely extract and normalize workspace_id UUID string from authenticated API key record."""
+    if not api_key_record:
+        return None
+    raw_ws_id = getattr(api_key_record, "workspace_id", None)
+    if raw_ws_id is None or raw_ws_id == "":
+        return None
+    if isinstance(raw_ws_id, uuid.UUID):
+        return str(raw_ws_id)
+    try:
+        return str(uuid.UUID(str(raw_ws_id).strip()))
+    except ValueError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Invalid workspace_id associated with API key.",
+        ) from exc
 
 
 _extract_workspace_id = extract_workspace_id

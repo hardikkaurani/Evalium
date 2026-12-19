@@ -675,3 +675,119 @@ async def test_26_accept_invitation_normalizes_non_utc_aware_expires_at(
         await org_service.accept_invitation(
             db_session, raw_token=inv_expired["raw_token"], user_id=uuid.uuid4()
         )
+
+
+@pytest.mark.asyncio
+async def test_27_role_lookup_normalizes_uuid_and_compiles_asyncpg_uuid_bind(
+    db_session: AsyncSession,
+):
+    """Verify _get_or_create_default_role normalizes string/UUID org_id and compiles ::UUID binds for asyncpg."""
+    from sqlalchemy.dialects import postgresql
+
+    from app.enterprise.exceptions import TenantAccessViolationException
+    from app.enterprise.models import Role
+    from app.enterprise.services.organization_service import OrganizationService
+
+    org_service = OrganizationService()
+    org = await org_service.create_organization(
+        db_session, name="Role UUID Norm Org", user_id=uuid.uuid4()
+    )
+
+    # 1. String UUID input resolves the exact same tenant role as uuid.UUID input
+    role_from_uuid = await org_service._get_or_create_default_role(
+        db_session, org.id, "Admin"
+    )
+    role_from_str = await org_service._get_or_create_default_role(
+        db_session, str(org.id), "Admin"
+    )
+    assert role_from_uuid.id == role_from_str.id
+    assert isinstance(role_from_str.organization_id, uuid.UUID)
+    assert role_from_str.organization_id == org.id
+
+    # 2. Invalid UUID string is rejected cleanly at the service boundary
+    with pytest.raises(TenantAccessViolationException, match="not a valid UUID"):
+        await org_service._get_or_create_default_role(
+            db_session, "not-a-valid-uuid", "Member"
+        )
+
+    # 3. Compiled PostgreSQL/asyncpg SQL casts the bound parameter to ::UUID
+    stmt = (
+        select(Role)
+        .where(Role.name == "Owner")
+        .where((Role.organization_id == org.id) | (Role.organization_id.is_(None)))
+        .order_by(Role.organization_id.desc().nullslast())
+    )
+    compiled = stmt.compile(dialect=postgresql.asyncpg.dialect())
+    sql_text = str(compiled)
+    assert "$2::UUID" in sql_text
+    assert isinstance(compiled.params["organization_id_1"], uuid.UUID)
+
+
+@pytest.mark.asyncio
+async def test_28_postgres_asyncpg_oauth_provisioning_integration():
+    """Live PostgreSQL/asyncpg integration test for OAuth provisioning and role lookup when TEST_POSTGRES_URL is set."""
+    import os
+
+    pg_url = os.getenv("TEST_POSTGRES_URL")
+    if not pg_url:
+        pytest.skip("Set TEST_POSTGRES_URL to run live PostgreSQL/asyncpg integration")
+
+    from sqlalchemy import text
+    from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+
+    from app.database.session import Base
+    from app.enterprise.models import Membership, Organization, Role
+    from app.enterprise.services.google_oauth_service import GoogleOAuthService
+    from app.enterprise.services.organization_service import OrganizationService
+
+    async_url = (
+        pg_url.replace("postgres://", "postgresql+asyncpg://", 1)
+        if pg_url.startswith("postgres://")
+        else (
+            pg_url.replace("postgresql://", "postgresql+asyncpg://", 1)
+            if pg_url.startswith("postgresql://")
+            else pg_url
+        )
+    )
+    engine = create_async_engine(async_url)
+    session_factory = async_sessionmaker(engine, expire_on_commit=False)
+    schema_name = f"test_oauth_{uuid.uuid4().hex[:10]}"
+
+    try:
+        async with engine.begin() as conn:
+            await conn.exec_driver_sql(f'CREATE SCHEMA "{schema_name}"')
+            await conn.exec_driver_sql(f'SET LOCAL search_path TO "{schema_name}"')
+            await conn.run_sync(Base.metadata.create_all)
+
+        async with session_factory() as pg_session:
+            await pg_session.execute(text(f'SET search_path TO "{schema_name}"'))
+            oauth_svc = GoogleOAuthService()
+            org_svc = OrganizationService()
+            claims = {
+                "sub": f"pg-sub-{uuid.uuid4().hex[:8]}",
+                "email": f"pg-oauth-{uuid.uuid4().hex[:6]}@example.com",
+                "email_verified": True,
+                "name": "Postgres Integration User",
+            }
+            session_res = await oauth_svc.authenticate_google_user(pg_session, claims)
+            role_from_str = await org_svc._get_or_create_default_role(
+                pg_session, session_res.organization_id, "Owner"
+            )
+            org = (
+                await pg_session.execute(
+                    select(Organization).where(
+                        Organization.id == uuid.UUID(session_res.organization_id)
+                    )
+                )
+            ).scalar_one()
+            membership = (
+                await pg_session.execute(
+                    select(Membership).where(Membership.organization_id == org.id)
+                )
+            ).scalar_one()
+            assert isinstance(role_from_str, Role)
+            assert membership.role_id == role_from_str.id
+    finally:
+        async with engine.begin() as conn:
+            await conn.exec_driver_sql(f'DROP SCHEMA IF EXISTS "{schema_name}" CASCADE')
+        await engine.dispose()

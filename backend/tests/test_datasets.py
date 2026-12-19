@@ -1159,7 +1159,7 @@ async def test_dataset_resource_limits_and_dos_protection(
 
     app.dependency_overrides[get_db] = override_get_db
 
-    ws_id = "dos-ws-1111-4111-a111-111111111111"
+    ws_id = "dddddddd-1111-4111-a111-111111111111"
     key_mock = MagicMock()
     key_mock.id = "key_dos"
     key_mock.workspace_id = ws_id
@@ -1257,7 +1257,7 @@ async def test_dataset_resource_limits_and_dos_protection(
         # 7. VERIFY CROSS-TENANT DoS PREVENTION (HTTP 404 BEFORE RECORD QUERY)
         key_unauth_mock = MagicMock()
         key_unauth_mock.id = "key_attacker"
-        key_unauth_mock.workspace_id = "attacker-workspace-id"
+        key_unauth_mock.workspace_id = "eeeeeeee-1111-4111-a111-111111111111"
 
         app.dependency_overrides[get_current_api_key] = lambda: key_unauth_mock
         res_attack = client.get(
@@ -1291,8 +1291,8 @@ async def test_dataset_and_benchmark_integrity(
 
     app.dependency_overrides[get_db] = override_get_db
 
-    ws_a_id = "integrity-ws-a-1111-4111-a111-aaaaaaaaaaaa"
-    ws_b_id = "integrity-ws-b-2222-4222-b222-bbbbbbbbbbbb"
+    ws_a_id = "11111111-1111-4111-a111-aaaaaaaaaaaa"
+    ws_b_id = "22222222-2222-4222-b222-bbbbbbbbbbbb"
 
     key_tenant_a = MagicMock()
     key_tenant_a.id = "key_tenant_a"
@@ -1447,7 +1447,7 @@ async def test_dataset_consistency_and_integrity(
 
     app.dependency_overrides[get_db] = override_get_db
 
-    ws_id = "consistency-ws-1111-4111-a111-aaaaaaaaaaaa"
+    ws_id = "99999999-1111-4111-a111-aaaaaaaaaaaa"
     key_mock = MagicMock()
     key_mock.id = "key_consistency"
     key_mock.workspace_id = ws_id
@@ -1547,8 +1547,8 @@ async def test_experiment_and_import_export_isolation(
 
     app.dependency_overrides[get_db] = override_get_db
 
-    ws_a_id = "exp-ws-a-1111-4111-a111-aaaaaaaaaaaa"
-    ws_b_id = "exp-ws-b-2222-4222-b222-bbbbbbbbbbbb"
+    ws_a_id = "33333333-1111-4111-a111-aaaaaaaaaaaa"
+    ws_b_id = "44444444-2222-4222-b222-bbbbbbbbbbbb"
 
     key_tenant_a = MagicMock()
     key_tenant_a.id = "key_exp_a"
@@ -1702,8 +1702,8 @@ async def test_download_file_cross_tenant_isolation(
 
     app.dependency_overrides[get_db] = override_get_db
 
-    ws_a_id = "dl-ws-a-1111-4111-a111-aaaaaaaaaaaa"
-    ws_b_id = "dl-ws-b-2222-4222-b222-bbbbbbbbbbbb"
+    ws_a_id = "55555555-1111-4111-a111-aaaaaaaaaaaa"
+    ws_b_id = "66666666-2222-4222-b222-bbbbbbbbbbbb"
 
     key_tenant_a = MagicMock()
     key_tenant_a.id = "key_dl_a"
@@ -1802,8 +1802,8 @@ async def test_import_export_job_cross_tenant_isolation(
 
     app.dependency_overrides[get_db] = override_get_db
 
-    ws_a_id = "job-ws-a-1111-4111-a111-aaaaaaaaaaaa"
-    ws_b_id = "job-ws-b-2222-4222-b222-bbbbbbbbbbbb"
+    ws_a_id = "77777777-1111-4111-a111-aaaaaaaaaaaa"
+    ws_b_id = "88888888-2222-4222-b222-bbbbbbbbbbbb"
 
     key_tenant_a = MagicMock()
     key_tenant_a.id = "key_job_a"

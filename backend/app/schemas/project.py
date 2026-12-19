@@ -1,3 +1,4 @@
+import uuid
 from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -32,6 +33,16 @@ class ProjectBase(BaseModel):
         if v not in PROJECT_STATUSES:
             raise ValueError(f"Status must be one of: {', '.join(PROJECT_STATUSES)}")
         return v
+
+    @field_validator("workspace_id")
+    @classmethod
+    def validate_workspace_id(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        try:
+            return str(uuid.UUID(v.strip()))
+        except ValueError as exc:
+            raise ValueError("workspace_id must be a valid UUID") from exc
 
 
 class ProjectCreate(ProjectBase):
@@ -69,6 +80,16 @@ class ProjectUpdate(BaseModel):
         if v is not None and v not in PROJECT_STATUSES:
             raise ValueError(f"Status must be one of: {', '.join(PROJECT_STATUSES)}")
         return v
+
+    @field_validator("workspace_id")
+    @classmethod
+    def validate_workspace_id(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        try:
+            return str(uuid.UUID(v.strip()))
+        except ValueError as exc:
+            raise ValueError("workspace_id must be a valid UUID") from exc
 
 
 class ProjectResponse(BaseModel):

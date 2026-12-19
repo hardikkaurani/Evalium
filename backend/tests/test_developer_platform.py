@@ -236,8 +236,8 @@ def test_webhooks_tenant_isolation(db_session) -> None:
 
     app.dependency_overrides[get_db] = override_get_db
 
-    ws_a_id = "wh-ws-a-1111-4111-a111-aaaaaaaaaaaa"
-    ws_b_id = "wh-ws-b-2222-4222-b222-bbbbbbbbbbbb"
+    ws_a_id = "11111111-1111-4111-a111-aaaaaaaaaaaa"
+    ws_b_id = "22222222-2222-4222-b222-bbbbbbbbbbbb"
 
     key_tenant_a = MagicMock()
     key_tenant_a.id = "key_tenant_a"
@@ -308,8 +308,8 @@ async def test_mcp_adversarial_tenant_isolation(db_session) -> None:
 
     app.dependency_overrides[get_db] = override_get_db
 
-    ws_a_id = "mcp-ws-a-1111-4111-a111-aaaaaaaaaaaa"
-    ws_b_id = "mcp-ws-b-2222-4222-b222-bbbbbbbbbbbb"
+    ws_a_id = "33333333-1111-4111-a111-aaaaaaaaaaaa"
+    ws_b_id = "44444444-2222-4222-b222-bbbbbbbbbbbb"
 
     key_tenant_a = MagicMock()
     key_tenant_a.id = "key_tenant_a"
@@ -435,8 +435,8 @@ def test_plugin_workspace_scoping(db_session) -> None:
 
     app.dependency_overrides[get_db] = override_get_db
 
-    ws_a_id = "plugin-ws-a-1111-4111-a111-aaaaaaaaaaaa"
-    ws_b_id = "plugin-ws-b-2222-4222-b222-bbbbbbbbbbbb"
+    ws_a_id = "55555555-1111-4111-a111-aaaaaaaaaaaa"
+    ws_b_id = "66666666-2222-4222-b222-bbbbbbbbbbbb"
 
     key_tenant_a = MagicMock()
     key_tenant_a.id = "key_tenant_a"

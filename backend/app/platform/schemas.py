@@ -2,7 +2,7 @@ from datetime import datetime
 from typing import Any, Dict, List, Optional
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 # 1. Developer Profiles & API Keys
@@ -98,6 +98,16 @@ class PluginDescriptorBase(BaseModel):
 
 class PluginDescriptorCreate(PluginDescriptorBase):
     workspace_id: Optional[str] = None
+
+    @field_validator("workspace_id")
+    @classmethod
+    def validate_workspace_id(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return None
+        try:
+            return str(UUID(v.strip()))
+        except ValueError as exc:
+            raise ValueError("workspace_id must be a valid UUID") from exc
 
 
 class PluginDescriptorResponse(PluginDescriptorBase):

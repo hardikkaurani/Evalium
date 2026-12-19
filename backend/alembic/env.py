@@ -9,7 +9,7 @@ if str(backend_dir) not in sys.path:
     sys.path.insert(0, str(backend_dir))
 
 from alembic import context  # noqa: E402
-from sqlalchemy import pool  # noqa: E402
+from sqlalchemy import engine_from_config, pool  # noqa: E402
 from sqlalchemy.ext.asyncio import async_engine_from_config  # noqa: E402
 
 from app.config.config import settings  # noqa: E402
@@ -25,6 +25,18 @@ if config.config_file_name is not None:
     fileConfig(config.config_file_name)
 
 target_metadata = Base.metadata
+_PLACEHOLDER_URL = "driver://user:pass@localhost/dbname"
+
+
+def _resolve_database_url() -> str:
+    configured = config.get_main_option("sqlalchemy.url")
+    if configured and configured != _PLACEHOLDER_URL:
+        return configured
+    return settings.get_database_url
+
+
+def _is_async_url(url: str) -> bool:
+    return "+asyncpg" in url or "+aiosqlite" in url or "+psycopg_async" in url
 
 
 def run_migrations_offline() -> None:
@@ -32,7 +44,7 @@ def run_migrations_offline() -> None:
 
     This configures the context with just a URL and not an Engine.
     """
-    url = settings.get_database_url
+    url = _resolve_database_url()
     context.configure(
         url=url,
         target_metadata=target_metadata,
@@ -48,7 +60,7 @@ def run_migrations_offline() -> None:
 def do_run_migrations(connection) -> None:
     """Helper method to run the migrations synchronously within the context of
 
-    an async connection.
+    an async or sync connection.
     """
     context.configure(
         connection=connection,
@@ -60,15 +72,31 @@ def do_run_migrations(connection) -> None:
         context.run_migrations()
 
 
-async def run_migrations_online() -> None:
+def run_migrations_online_sync(url: str) -> None:
+    """Run migrations in 'online' mode using a synchronous SQLAlchemy engine."""
+    ini_section = config.get_section(config.config_ini_section, {})
+    ini_section["sqlalchemy.url"] = url
+
+    connectable = engine_from_config(
+        ini_section,
+        prefix="sqlalchemy.",
+        poolclass=pool.NullPool,
+    )
+
+    with connectable.connect() as connection:
+        do_run_migrations(connection)
+
+    connectable.dispose()
+
+
+async def run_migrations_online(url: str) -> None:
     """Run migrations in 'online' mode.
 
     In this scenario we need to create an Engine and associate a connection
     with the context.
     """
-    # Load configuration section and inject settings-derived DB URL
     ini_section = config.get_section(config.config_ini_section, {})
-    ini_section["sqlalchemy.url"] = settings.get_database_url
+    ini_section["sqlalchemy.url"] = url
 
     connectable = async_engine_from_config(
         ini_section,
@@ -85,4 +113,8 @@ async def run_migrations_online() -> None:
 if context.is_offline_mode():
     run_migrations_offline()
 else:
-    asyncio.run(run_migrations_online())
+    _target_url = _resolve_database_url()
+    if _is_async_url(_target_url):
+        asyncio.run(run_migrations_online(_target_url))
+    else:
+        run_migrations_online_sync(_target_url)

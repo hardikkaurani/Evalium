@@ -562,3 +562,116 @@ async def test_25_full_oauth_callback_flow(
         assert session.api_key.startswith("ef_ent_")
         assert session.email == "fullflow@example.com"
         assert session.return_to == "/overview"
+
+
+@pytest.mark.asyncio
+async def test_24_oauth_provisioning_uses_naive_utc_timestamps(
+    oauth_service, db_session: AsyncSession
+):
+    """Verify OAuth provisioning writes timezone-naive UTC datetimes compatible with asyncpg."""
+    from app.enterprise.models import Membership, Organization, Role, Workspace
+
+    claims = {
+        "sub": f"sub-naive-{uuid.uuid4().hex[:8]}",
+        "email": f"naive-{uuid.uuid4().hex[:6]}@example.com",
+        "email_verified": True,
+        "name": "Naive Timestamp User",
+    }
+    session = await oauth_service.authenticate_google_user(db_session, claims)
+
+    org = (
+        await db_session.execute(
+            select(Organization).where(
+                Organization.id == uuid.UUID(session.organization_id)
+            )
+        )
+    ).scalar_one()
+    ws = (
+        await db_session.execute(
+            select(Workspace).where(Workspace.id == uuid.UUID(session.workspace_id))
+        )
+    ).scalar_one()
+    membership = (
+        await db_session.execute(
+            select(Membership).where(Membership.organization_id == org.id)
+        )
+    ).scalar_one()
+    role = (
+        await db_session.execute(select(Role).where(Role.id == membership.role_id))
+    ).scalar_one()
+
+    for dt in (
+        org.created_at,
+        org.updated_at,
+        ws.created_at,
+        ws.updated_at,
+        membership.created_at,
+        membership.updated_at,
+        role.created_at,
+    ):
+        assert dt.tzinfo is None
+
+
+@pytest.mark.asyncio
+async def test_26_accept_invitation_normalizes_non_utc_aware_expires_at(
+    db_session: AsyncSession,
+):
+    """Verify accept_invitation converts non-UTC timezone-aware expires_at to UTC before stripping tzinfo."""
+    from datetime import datetime, timedelta, timezone
+
+    from app.enterprise.exceptions import TenantAccessViolationException
+    from app.enterprise.models import Invitation
+    from app.enterprise.services.organization_service import OrganizationService
+
+    org_service = OrganizationService()
+    owner_id = uuid.uuid4()
+    org = await org_service.create_organization(
+        db_session, name="Invite TZ Org", user_id=owner_id
+    )
+
+    # 1. Valid in UTC (+30m), but wall-clock in UTC-05:00 looks 4.5h in the past if tzinfo is naively stripped
+    inv_valid = await org_service.invite_member(
+        db_session,
+        org_id=org.id,
+        email=f"valid-{uuid.uuid4().hex[:6]}@example.com",
+        role_name="Member",
+        invited_by=owner_id,
+    )
+    inv_valid_row = (
+        await db_session.execute(
+            select(Invitation).where(Invitation.id == uuid.UUID(inv_valid["id"]))
+        )
+    ).scalar_one()
+    utc_minus_5 = timezone(timedelta(hours=-5))
+    inv_valid_row.expires_at = (
+        datetime.now(timezone.utc) + timedelta(minutes=30)
+    ).astimezone(utc_minus_5)
+
+    membership = await org_service.accept_invitation(
+        db_session, raw_token=inv_valid["raw_token"], user_id=uuid.uuid4()
+    )
+    assert membership.created_at.tzinfo is None
+    assert membership.updated_at.tzinfo is None
+
+    # 2. Expired in UTC (-30m), but wall-clock in UTC+05:00 looks 4.5h in the future if tzinfo is naively stripped
+    inv_expired = await org_service.invite_member(
+        db_session,
+        org_id=org.id,
+        email=f"expired-{uuid.uuid4().hex[:6]}@example.com",
+        role_name="Member",
+        invited_by=owner_id,
+    )
+    inv_expired_row = (
+        await db_session.execute(
+            select(Invitation).where(Invitation.id == uuid.UUID(inv_expired["id"]))
+        )
+    ).scalar_one()
+    utc_plus_5 = timezone(timedelta(hours=5))
+    inv_expired_row.expires_at = (
+        datetime.now(timezone.utc) - timedelta(minutes=30)
+    ).astimezone(utc_plus_5)
+
+    with pytest.raises(TenantAccessViolationException, match="expired"):
+        await org_service.accept_invitation(
+            db_session, raw_token=inv_expired["raw_token"], user_id=uuid.uuid4()
+        )

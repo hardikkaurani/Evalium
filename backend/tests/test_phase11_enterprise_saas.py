@@ -1416,3 +1416,138 @@ async def test_complete_billing_lifecycle_e2e(db_session: AsyncSession):
         await billing_service.require_entitlement(
             db_session, org_uuid, "rag_evaluation"
         )
+
+
+@pytest.mark.asyncio
+async def test_billing_and_quota_store_naive_utc_timestamps(db_session: AsyncSession):
+    """Verify Subscription, Invoice, StripeWebhookEvent, Quota, and UsageRecord store naive UTC datetimes."""
+    from app.enterprise.models import Invoice, StripeWebhookEvent, UsageRecord
+    from app.enterprise.services.workspace_service import WorkspaceService
+
+    org_service = OrganizationService()
+    ws_service = WorkspaceService()
+    billing_service = BillingService()
+    quota_service = QuotaService()
+
+    await billing_service.seed_plans(db_session)
+    org = await org_service.create_organization(
+        db_session, name="Naive Timestamp Org", user_id=uuid.uuid4()
+    )
+    ws = await ws_service.create_workspace(
+        db_session, org_id=org.id, name="Naive Timestamp WS"
+    )
+
+    # 1. Quota & UsageRecord creation + expired cycle reset
+    await quota_service.record_usage(db_session, org.id, ws.id, "api_calls", 5)
+    quota = (
+        await db_session.execute(
+            select(Quota).where(
+                Quota.organization_id == org.id, Quota.metric == "api_calls"
+            )
+        )
+    ).scalar_one()
+    usage = (
+        await db_session.execute(
+            select(UsageRecord).where(UsageRecord.organization_id == org.id)
+        )
+    ).scalar_one()
+    assert quota.reset_at.tzinfo is None
+    assert usage.timestamp.tzinfo is None
+
+    # Force expiration and verify reset works cleanly with naive UTC comparison
+    quota.reset_at = quota.reset_at.replace(year=2020)
+    await db_session.commit()
+    await quota_service.record_usage(db_session, org.id, ws.id, "api_calls", 2)
+    await db_session.refresh(quota)
+    assert quota.current_value == 2.0
+    assert quota.reset_at.tzinfo is None
+
+    # 2. Webhook -> Subscription -> Invoice creation
+    event_id = f"evt_naive_{uuid.uuid4().hex[:10]}"
+    checkout_event = {
+        "id": event_id,
+        "type": "checkout.session.completed",
+        "data": {
+            "object": {
+                "customer": f"cus_{uuid.uuid4().hex[:8]}",
+                "subscription": f"sub_{uuid.uuid4().hex[:8]}",
+                "amount_total": 4900,
+                "metadata": {"organization_id": str(org.id), "plan_name": "Pro"},
+            }
+        },
+    }
+    await billing_service.process_stripe_webhook(
+        db_session, json.dumps(checkout_event).encode("utf-8"), None
+    )
+
+    sub = (
+        await db_session.execute(
+            select(Subscription).where(Subscription.organization_id == org.id)
+        )
+    ).scalar_one()
+    inv = (
+        await db_session.execute(
+            select(Invoice).where(Invoice.organization_id == org.id)
+        )
+    ).scalar_one()
+    evt = (
+        await db_session.execute(
+            select(StripeWebhookEvent).where(StripeWebhookEvent.id == event_id)
+        )
+    ).scalar_one()
+
+    for dt in (
+        sub.current_period_start,
+        sub.current_period_end,
+        sub.created_at,
+        inv.created_at,
+        evt.processed_at,
+    ):
+        assert dt.tzinfo is None
+
+
+@pytest.mark.asyncio
+async def test_reserve_quota_normalizes_non_utc_aware_expired_reset_at(
+    db_session: AsyncSession,
+):
+    """Verify reserve_quota converts non-UTC timezone-aware expired reset_at to UTC before stripping tzinfo."""
+    from datetime import datetime, timedelta, timezone
+
+    from app.enterprise.services.workspace_service import WorkspaceService
+
+    org_service = OrganizationService()
+    ws_service = WorkspaceService()
+    quota_service = QuotaService()
+
+    org = await org_service.create_organization(
+        db_session, name="Reserve Quota TZ Org", user_id=uuid.uuid4()
+    )
+    ws = await ws_service.create_workspace(
+        db_session, org_id=org.id, name="Reserve Quota TZ WS"
+    )
+
+    # Create a quota at its limit
+    await quota_service.reserve_quota(db_session, org.id, ws.id, "api_calls", 1)
+    quota = (
+        await db_session.execute(
+            select(Quota).where(
+                Quota.organization_id == org.id, Quota.metric == "api_calls"
+            )
+        )
+    ).scalar_one()
+    quota.current_value = quota.limit_value
+
+    # Set reset_at to 30m ago in UTC, represented in UTC+05:00 (wall clock appears 4.5h in the future)
+    utc_plus_5 = timezone(timedelta(hours=5))
+    quota.reset_at = (datetime.now(timezone.utc) - timedelta(minutes=30)).astimezone(
+        utc_plus_5
+    )
+
+    reserved = await quota_service.reserve_quota(
+        db_session, org.id, ws.id, "api_calls", 1
+    )
+    assert reserved is True
+
+    await db_session.refresh(quota)
+    assert quota.current_value == 1.0
+    assert quota.reset_at.tzinfo is None

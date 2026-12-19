@@ -29,8 +29,8 @@ class WorkspaceService:
             organization_id=org_id,
             name=name,
             description=description,
-            created_at=datetime.now(timezone.utc),
-            updated_at=datetime.now(timezone.utc),
+            created_at=datetime.now(timezone.utc).replace(tzinfo=None),
+            updated_at=datetime.now(timezone.utc).replace(tzinfo=None),
         )
         db.add(workspace)
         await db.commit()

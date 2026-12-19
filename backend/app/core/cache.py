@@ -26,8 +26,8 @@ class CacheEngine:
     async def get(self, prefix: str, identifier: str) -> Optional[Any]:
         key = self._make_key(prefix, identifier)
         try:
-            if redis_manager.redis and redis_manager.redis.connection_pool:
-                val = await redis_manager.get(key)
+            if redis_manager.client and redis_manager.client.connection_pool:
+                val = await redis_manager.client.get(key)
                 if val:
                     return json.loads(val)
         except Exception as e:
@@ -43,8 +43,8 @@ class CacheEngine:
         key = self._make_key(prefix, identifier)
         serialized = json.dumps(data)
         try:
-            if redis_manager.redis and redis_manager.redis.connection_pool:
-                await redis_manager.set(key, serialized, expire=ttl_seconds)
+            if redis_manager.client and redis_manager.client.connection_pool:
+                await redis_manager.client.set(key, serialized, ex=ttl_seconds)
                 return
         except Exception as e:
             logger.warning(
@@ -56,8 +56,8 @@ class CacheEngine:
     async def invalidate(self, prefix: str, identifier: str) -> None:
         key = self._make_key(prefix, identifier)
         try:
-            if redis_manager.redis and redis_manager.redis.connection_pool:
-                await redis_manager.delete(key)
+            if redis_manager.client and redis_manager.client.connection_pool:
+                await redis_manager.client.delete(key)
                 return
         except Exception as e:
             logger.warning(
@@ -77,14 +77,14 @@ class CacheEngine:
             del self._memory_cache[k]
 
         try:
-            if redis_manager.redis and redis_manager.redis.connection_pool:
+            if redis_manager.client and redis_manager.client.connection_pool:
                 cursor = 0
                 while True:
-                    cursor, keys = await redis_manager.redis.scan(
+                    cursor, keys = await redis_manager.client.scan(
                         cursor=cursor, match=f"cache:{prefix}:*", count=100
                     )
                     if keys:
-                        await redis_manager.redis.delete(*keys)
+                        await redis_manager.client.delete(*keys)
                     if cursor == 0:
                         break
         except Exception as e:

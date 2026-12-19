@@ -130,22 +130,25 @@ def test_phase8_tenant_isolation(db_session) -> None:
     from app.main import app
     from app.models.project import Project
 
+    ws_a_id = "11111111-1111-4111-a111-aaaaaaaaaaaa"
+    ws_b_id = "22222222-2222-4222-b222-bbbbbbbbbbbb"
+
     # 1. Create Project A (Tenant A) and Project B (Tenant B)
-    proj_a = Project(id="proj-a-101", name="Tenant A Project", workspace_id="ws-a")
-    proj_b = Project(id="proj-b-202", name="Tenant B Project", workspace_id="ws-b")
+    proj_a = Project(id="proj-a-101", name="Tenant A Project", workspace_id=ws_a_id)
+    proj_b = Project(id="proj-b-202", name="Tenant B Project", workspace_id=ws_b_id)
     db_session.add_all([proj_a, proj_b])
 
     # 2. API Keys
     key_a = EnterpriseAPIKey(
         key_hash="hash_a",
-        workspace_id="ws-a",
+        workspace_id=ws_a_id,
         name="Key A",
         scopes=["read:all"],
         is_active=True,
     )
     key_b = EnterpriseAPIKey(
         key_hash="hash_b",
-        workspace_id="ws-b",
+        workspace_id=ws_b_id,
         name="Key B",
         scopes=["read:all"],
         is_active=True,

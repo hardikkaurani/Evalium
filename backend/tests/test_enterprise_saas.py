@@ -224,16 +224,22 @@ def test_billing_subscription_authorization_and_isolation(
 
     key_owner_a = MagicMock()
     key_owner_a.id = "key_owner_a"
+    key_owner_a.workspace_id = ws_a_id
+    key_owner_a.organization_id = None
     key_owner_a.scopes = ["billing:write", "billing:read"]
     key_owner_a.role = "Owner"
 
     key_dev_a = MagicMock()
     key_dev_a.id = "key_dev_a"
+    key_dev_a.workspace_id = ws_a_id
+    key_dev_a.organization_id = None
     key_dev_a.scopes = ["read:all", "write:evaluations"]
     key_dev_a.role = "Developer"
 
     key_owner_b = MagicMock()
     key_owner_b.id = "key_owner_b"
+    key_owner_b.workspace_id = ws_b_id
+    key_owner_b.organization_id = None
     key_owner_b.scopes = ["billing:write", "billing:read"]
     key_owner_b.role = "Owner"
 

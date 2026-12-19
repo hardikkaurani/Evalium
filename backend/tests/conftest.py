@@ -123,6 +123,8 @@ def client_fixture(
     mock_key_record = MagicMock()
     mock_key_record.id = "key_test_123"
     mock_key_record.name = "Test API Key"
+    mock_key_record.workspace_id = "a1b2c3d4-e5f6-4a7b-8c9d-0e1f2a3b4c5d"
+    mock_key_record.organization_id = None
 
     async def override_get_db():
         yield db_session

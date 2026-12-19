@@ -70,7 +70,7 @@ async def test_p3_02_bounded_concurrent_batch_execution(db_session: AsyncSession
     project_payload = ProjectCreate(
         name="Test Proj P3-02",
         description="Test project description",
-        workspace_id="test-ws-id-p3-02",
+        workspace_id="11111111-1111-4111-a111-aaaaaaaaaaaa",
     )
     project = await project_repo.create(project_payload)
 

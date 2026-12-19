@@ -190,8 +190,8 @@ def test_analytics_tenant_isolation(db_session) -> None:
 
     app.dependency_overrides[get_db] = override_get_db
 
-    ws_a_id = "ana-ws-a-1111-4111-a111-aaaaaaaaaaaa"
-    ws_b_id = "ana-ws-b-2222-4222-b222-bbbbbbbbbbbb"
+    ws_a_id = "aaaaaaaa-1111-4111-a111-aaaaaaaaaaaa"
+    ws_b_id = "bbbbbbbb-2222-4222-b222-bbbbbbbbbbbb"
 
     key_tenant_a = MagicMock()
     key_tenant_a.id = "key_tenant_a"

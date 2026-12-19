@@ -238,8 +238,8 @@ def test_evaluation_tenant_workspace_isolation(db_session: AsyncSession) -> None
 
     app.dependency_overrides[get_db] = override_get_db
 
-    ws_a_id = "eval-ws-a-1111-4111-a111-aaaaaaaaaaaa"
-    ws_b_id = "eval-ws-b-2222-4222-b222-bbbbbbbbbbbb"
+    ws_a_id = "11111111-1111-4111-a111-aaaaaaaaaaaa"
+    ws_b_id = "22222222-2222-4222-b222-bbbbbbbbbbbb"
 
     key_tenant_a = MagicMock()
     key_tenant_a.id = "key_tenant_a"

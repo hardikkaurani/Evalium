@@ -2,7 +2,7 @@ import asyncio
 import hashlib
 import json
 import uuid
-from datetime import datetime, timedelta
+from datetime import timedelta
 from typing import Dict, List, Optional
 
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -10,6 +10,7 @@ from sqlalchemy.future import select
 
 from app.core.redis import redis_manager
 from app.enterprise.models import EnterpriseAPIKey
+from app.utils.time import is_expired, utcnow_naive
 
 
 class EnterpriseAPIKeyContainer:
@@ -60,11 +61,8 @@ class EnterpriseAPIKeyService:
         raw_key = f"ef_ent_{uuid.uuid4().hex}"
         key_hash = self._hash_key(raw_key)
 
-        expires_at = (
-            datetime.utcnow() + timedelta(days=expires_in_days)
-            if expires_in_days
-            else None
-        )
+        now = utcnow_naive()
+        expires_at = now + timedelta(days=expires_in_days) if expires_in_days else None
 
         key_record = EnterpriseAPIKey(
             id=uuid.uuid4(),
@@ -75,7 +73,7 @@ class EnterpriseAPIKeyService:
             scopes=scopes or ["read:all"],
             is_active=True,
             expires_at=expires_at,
-            created_at=datetime.utcnow(),
+            created_at=now,
         )
         db.add(key_record)
         await db.commit()
@@ -95,8 +93,8 @@ class EnterpriseAPIKeyService:
         if not key_record:
             return None
 
-        # Check expiration
-        if key_record.expires_at and key_record.expires_at < datetime.utcnow():
+        # Check expiration safely regardless of naive vs aware DB timestamp
+        if is_expired(key_record.expires_at):
             key_record.is_active = False
             await db.commit()
             return None

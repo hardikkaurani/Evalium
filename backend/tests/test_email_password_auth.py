@@ -200,6 +200,96 @@ async def test_04_api_endpoints_registration_and_login(db_session: AsyncSession)
             # 8. Unauthenticated request to protected endpoint rejected with 401
             unauth_resp = await client.get("/api/v1/projects")
             assert unauth_resp.status_code == 401
+
+            # 9. Logout revokes session key
+            logout_resp = await client.post(
+                "/api/v1/auth/logout",
+                headers={"X-API-Key": session_key},
+            )
+            assert logout_resp.status_code == 200
+            revoked_me = await client.get(
+                "/api/v1/auth/me",
+                headers={"X-API-Key": session_key},
+            )
+            assert revoked_me.status_code == 401
+
+            # 10. Re-login and change password rotates key and revokes old session
+            relogin = await client.post(
+                "/api/v1/auth/login",
+                json={"email": unique_email, "password": password},
+            )
+            assert relogin.status_code == 200
+            old_key = relogin.json()["data"]["api_key"]
+
+            new_password = "RotatedPassword2026!"
+            chg_resp = await client.post(
+                "/api/v1/auth/change-password",
+                json={"current_password": password, "new_password": new_password},
+                headers={"X-API-Key": old_key},
+            )
+            assert chg_resp.status_code == 200
+            rotated_key = chg_resp.json()["data"]["api_key"]
+            assert rotated_key != old_key
+            assert (
+                await client.get("/api/v1/auth/me", headers={"X-API-Key": old_key})
+            ).status_code == 401
+            assert (
+                await client.get("/api/v1/auth/me", headers={"X-API-Key": rotated_key})
+            ).status_code == 200
+
+            # 11. Forgot password never exposes token; service reset invalidates sessions
+            forgot_resp = await client.post(
+                "/api/v1/auth/forgot-password",
+                json={"email": unique_email},
+            )
+            assert forgot_resp.status_code == 200
+            assert "token" not in forgot_resp.json().get("data", {})
+
+            raw_token = await CredentialsAuthService().request_password_reset(
+                db_session, unique_email
+            )
+            assert raw_token is not None
+            reset_pwd = "RecoveredPassword2026!"
+            reset_resp = await client.post(
+                "/api/v1/auth/reset-password",
+                json={"token": raw_token, "new_password": reset_pwd},
+            )
+            assert reset_resp.status_code == 200
+            # Single-use token rejected on reuse
+            reuse_resp = await client.post(
+                "/api/v1/auth/reset-password",
+                json={"token": raw_token, "new_password": reset_pwd},
+            )
+            assert reuse_resp.status_code == 400
+            # Rotated key invalidated by reset
+            assert (
+                await client.get("/api/v1/auth/me", headers={"X-API-Key": rotated_key})
+            ).status_code == 401
+
+            # 12. Login with recovered password and delete account
+            rec_login = await client.post(
+                "/api/v1/auth/login",
+                json={"email": unique_email, "password": reset_pwd},
+            )
+            assert rec_login.status_code == 200
+            rec_key = rec_login.json()["data"]["api_key"]
+
+            del_resp = await client.request(
+                "DELETE",
+                "/api/v1/auth/account",
+                json={"password": reset_pwd},
+                headers={"X-API-Key": rec_key},
+            )
+            assert del_resp.status_code == 200
+            assert (
+                await client.get("/api/v1/auth/me", headers={"X-API-Key": rec_key})
+            ).status_code == 401
+            assert (
+                await client.post(
+                    "/api/v1/auth/login",
+                    json={"email": unique_email, "password": reset_pwd},
+                )
+            ).status_code == 401
     finally:
         app.dependency_overrides.pop(session_get_db, None)
         app.dependency_overrides.pop(core_get_db, None)

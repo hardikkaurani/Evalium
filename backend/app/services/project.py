@@ -6,7 +6,7 @@ from app.database.repository import ProjectRepository
 from app.models.project import Project
 from app.schemas.project import ProjectCreate, ProjectUpdate
 from app.utils.pagination import PageMetadata, create_pagination_meta, get_limit_offset
-from app.utils.validation import validate_uuid
+from app.utils.validation import normalize_optional_uuid, validate_uuid
 
 logger = structlog.get_logger()
 
@@ -22,7 +22,10 @@ class ProjectService:
         self, schema: ProjectCreate, workspace_id: str | None = None
     ) -> Project:
         """Handles business logic and persistence for creating a project."""
-        target_ws_id = workspace_id or self.workspace_id
+        target_ws_id = normalize_optional_uuid(
+            workspace_id if workspace_id is not None else self.workspace_id,
+            "workspace_id",
+        )
         logger.info(
             "Service: Creating project", name=schema.name, workspace_id=target_ws_id
         )
@@ -33,7 +36,10 @@ class ProjectService:
     ) -> Project:
         """Retrieves a project by ID, ensuring UUID format and workspace validation."""
         validate_uuid(project_id, "project_id")
-        target_ws_id = workspace_id or self.workspace_id
+        target_ws_id = normalize_optional_uuid(
+            workspace_id if workspace_id is not None else self.workspace_id,
+            "workspace_id",
+        )
         project = await self.repo.get_by_id(project_id, workspace_id=target_ws_id)
         if not project:
             logger.warning(
@@ -59,7 +65,10 @@ class ProjectService:
     ) -> tuple[list[Project], PageMetadata]:
         """Validates sorting query parameters and lists projects with workspace pagination metadata."""
         limit, offset = get_limit_offset(page, page_size)
-        target_ws_id = workspace_id or self.workspace_id
+        target_ws_id = normalize_optional_uuid(
+            workspace_id if workspace_id is not None else self.workspace_id,
+            "workspace_id",
+        )
 
         # Restrict sortable attributes to avoid schema vulnerabilities or query errors
         allowed_sort_fields = {"created_at", "updated_at", "name", "status"}
@@ -93,7 +102,10 @@ class ProjectService:
     ) -> Project:
         """Validates UUID and performs project updates within authorized workspace boundary."""
         validate_uuid(project_id, "project_id")
-        target_ws_id = workspace_id or self.workspace_id
+        target_ws_id = normalize_optional_uuid(
+            workspace_id if workspace_id is not None else self.workspace_id,
+            "workspace_id",
+        )
         logger.info(
             "Service: Updating project",
             project_id=project_id,
@@ -106,7 +118,10 @@ class ProjectService:
     ) -> Project:
         """Validates UUID and performs soft deletion of a project within authorized workspace boundary."""
         validate_uuid(project_id, "project_id")
-        target_ws_id = workspace_id or self.workspace_id
+        target_ws_id = normalize_optional_uuid(
+            workspace_id if workspace_id is not None else self.workspace_id,
+            "workspace_id",
+        )
         logger.info(
             "Service: Soft deleting project",
             project_id=project_id,

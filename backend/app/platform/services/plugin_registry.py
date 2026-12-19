@@ -8,6 +8,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.future import select
 
 from app.platform.models import PluginDescriptor
+from app.utils.validation import normalize_optional_uuid
 
 logger = structlog.get_logger()
 
@@ -73,7 +74,7 @@ class PluginRegistryService:
             }
         )
 
-        ws_str = str(workspace_id) if workspace_id else None
+        ws_str = normalize_optional_uuid(workspace_id, "workspace_id")
         query = select(PluginDescriptor).where(
             PluginDescriptor.identifier == identifier
         )
@@ -122,8 +123,8 @@ class PluginRegistryService:
         if only_enabled:
             query = query.where(PluginDescriptor.is_enabled.is_(True))
 
-        if workspace_id:
-            ws_str = str(workspace_id)
+        ws_str = normalize_optional_uuid(workspace_id, "workspace_id")
+        if ws_str:
             query = query.where(
                 (PluginDescriptor.is_global.is_(True))
                 | (PluginDescriptor.workspace_id.is_(None))
@@ -151,8 +152,9 @@ class PluginRegistryService:
         query = select(PluginDescriptor).where(
             PluginDescriptor.identifier == identifier
         )
-        if workspace_id:
-            query = query.where(PluginDescriptor.workspace_id == str(workspace_id))
+        ws_str = normalize_optional_uuid(workspace_id, "workspace_id")
+        if ws_str:
+            query = query.where(PluginDescriptor.workspace_id == ws_str)
         res = await db.execute(query)
         plugin = res.scalar_one_or_none()
         if not plugin:
@@ -177,8 +179,8 @@ class PluginRegistryService:
             PluginDescriptor.identifier == identifier,
             PluginDescriptor.is_enabled.is_(True),
         )
-        if workspace_id:
-            ws_str = str(workspace_id)
+        ws_str = normalize_optional_uuid(workspace_id, "workspace_id")
+        if ws_str:
             query = query.where(
                 (PluginDescriptor.is_global.is_(True))
                 | (PluginDescriptor.workspace_id.is_(None))

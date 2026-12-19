@@ -130,6 +130,17 @@ class Settings(BaseSettings):
     GOOGLE_REDIRECT_URI: str = "http://localhost:8000/api/v1/auth/google/callback"
     FRONTEND_URL: str = "http://localhost:5173"
 
+    # Optional SMTP Email Delivery (Password Reset)
+    SMTP_HOST: str | None = None
+    SMTP_PORT: int = Field(587, ge=1, le=65535)
+    SMTP_USER: str | None = None
+    SMTP_PASSWORD: SecretStr | None = None
+    SMTP_FROM_EMAIL: str | None = None
+    SMTP_USE_TLS: bool = True
+
+    # Runtime Feature Flags
+    FEATURE_FLAGS: dict[str, bool] = Field(default_factory=dict)
+
     # Evaluation Engine Defaults
     DEFAULT_EVALUATION_PROVIDER: str = "openai"
     DEFAULT_EVALUATION_JUDGE: str = "rubric"

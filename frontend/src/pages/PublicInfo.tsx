@@ -5,66 +5,17 @@ import {
   BookOpen,
   Check,
   Copy,
-  Database,
   FileCode2,
-  FlaskConical,
-  Gauge,
   KeyRound,
-  Layers,
   Lock,
   ShieldCheck,
-  Terminal,
   Workflow,
 } from 'lucide-react';
 import { useConnection } from '../context/ConnectionContext';
 import { PUBLIC_CONTAINER, PublicLayout } from '../components/PublicLayout';
+import { CAPABILITIES } from '../data/capabilities';
 
 type PageKind = 'capabilities' | 'sdk-pipelines' | 'governance' | 'documentation';
-
-const CAPABILITY_CARDS = [
-  {
-    num: '01',
-    title: 'Versioned Golden Datasets',
-    desc: 'Ingest CSV, JSON, and JSONL benchmarks with strict Pydantic v2 schema enforcement and immutable SHA-256 content-addressed snapshots.',
-    spec: 'Pydantic v2 · SHA-256 Snapshots · Immutable Diffs',
-    icon: Database,
-  },
-  {
-    num: '02',
-    title: 'G-Eval & CoT Judges',
-    desc: 'Execute multi-criteria weighted rubrics with deterministic 0.0 temperature and chain-of-thought reasoning traces across OpenAI, Anthropic, Gemini, and Ollama.',
-    spec: 'Temperature 0.0 · Weighted Rubrics · Trace Export',
-    icon: FlaskConical,
-  },
-  {
-    num: '03',
-    title: 'RAG Faithfulness Triad',
-    desc: 'Measure context precision, context recall, and sentence-level claim groundedness to surface silent hallucinations before release.',
-    spec: 'Span Attribution · Groundedness Score · Citation Audit',
-    icon: Layers,
-  },
-  {
-    num: '04',
-    title: 'Safety & Policy Guardrails',
-    desc: 'Screen outputs for PII leakage, prompt injection, jailbreak susceptibility, and institutional policy violations with automated red-teaming.',
-    spec: 'PII Detection · Injection Defense · Policy Gates',
-    icon: ShieldCheck,
-  },
-  {
-    num: '05',
-    title: 'Regression & Pairwise Benchmarks',
-    desc: 'Compare prompt revisions, model upgrades, and retrieval configs side-by-side using Elo rankings, statistical deltas, and CI/CD release gates.',
-    spec: 'Pairwise Elo · Side-by-Side Diff · Threshold Gates',
-    icon: Gauge,
-  },
-  {
-    num: '06',
-    title: 'Async Job Orchestration',
-    desc: 'Dispatch high-throughput evaluation batches across priority queues with live SSE progress telemetry, bounded retries, and persistent logs.',
-    spec: 'SSE Telemetry · Bounded Retries · Idempotent Runs',
-    icon: Terminal,
-  },
-];
 
 const PIPELINE_SNIPPETS = [
   {
@@ -325,12 +276,13 @@ export default function PublicInfo({ kind }: { kind: PageKind }) {
         <section className="py-16 lg:py-20 bg-white dark:bg-[#0B1A2F]">
           <div className={PUBLIC_CONTAINER}>
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {CAPABILITY_CARDS.map((cap) => {
+              {CAPABILITIES.map((cap) => {
                 const Icon = cap.icon;
                 return (
-                  <article
-                    key={cap.num}
-                    className="p-6 bg-white dark:bg-[#11223A] border border-[#E5E7EB] dark:border-[#1E3554] rounded-[8px] flex flex-col justify-between"
+                  <Link
+                    key={cap.slug}
+                    to={`/capabilities/${cap.slug}`}
+                    className="p-6 bg-white dark:bg-[#11223A] border border-[#E5E7EB] dark:border-[#1E3554] hover:border-[#2075CC] dark:hover:border-[#60A5FA] rounded-[8px] flex flex-col justify-between transition-colors group"
                   >
                     <div>
                       <div className="flex items-center justify-between mb-6">
@@ -348,10 +300,14 @@ export default function PublicInfo({ kind }: { kind: PageKind }) {
                         {cap.desc}
                       </p>
                     </div>
-                    <div className="mt-6 pt-4 border-t border-[#E5E7EB] dark:border-[#1E3554] text-[12px] font-mono text-[#5B6472] dark:text-slate-400">
-                      {cap.spec}
+                    <div className="mt-6 pt-4 border-t border-[#E5E7EB] dark:border-[#1E3554] flex items-center justify-between gap-3 text-[12px] font-mono text-[#5B6472] dark:text-slate-400">
+                      <span className="truncate">{cap.spec}</span>
+                      <span className="font-sans font-medium text-[#115AA4] dark:text-[#60A5FA] inline-flex items-center gap-1 shrink-0 group-hover:underline">
+                        <span>Details</span>
+                        <ArrowRight size={13} />
+                      </span>
                     </div>
-                  </article>
+                  </Link>
                 );
               })}
             </div>

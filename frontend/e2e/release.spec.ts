@@ -146,4 +146,9 @@ test('public marketing and documentation pages render without login and pass acc
     expect((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations).toEqual([]);
   }
   await expect(page.locator('video[src="/hero-video.mp4"]')).toBeVisible();
+  await page.goto('/');
+  await page.getByRole('link',{name:/Versioned Datasets/i}).click();
+  await expect(page).toHaveURL(/\/capabilities\/versioned-datasets$/);
+  await expect(page.locator('main h1')).toHaveText('Versioned Datasets');
+  expect((await new AxeBuilder({page}).withTags(['wcag2a','wcag2aa','wcag21aa']).analyze()).violations).toEqual([]);
 });

@@ -1,63 +1,9 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import {
-  ArrowRight,
-  Check,
-  Copy,
-  Database,
-  FlaskConical,
-  Gauge,
-  Layers,
-  ShieldCheck,
-  Terminal,
-} from 'lucide-react';
+import { ArrowRight, Check, Copy } from 'lucide-react';
 import { useConnection } from '../context/ConnectionContext';
 import { PUBLIC_CONTAINER, PublicLayout } from '../components/PublicLayout';
-
-const CAPABILITIES = [
-  {
-    num: '01',
-    title: 'Versioned Datasets',
-    desc: 'Ingest CSV, JSON, and JSONL benchmarks with strict schema enforcement, golden references, and SHA-256 content-addressed snapshots.',
-    icon: Database,
-    spec: 'Pydantic v2 · SHA-256 Snapshots',
-  },
-  {
-    num: '02',
-    title: 'G-Eval & LLM Judges',
-    desc: 'Execute multi-criteria weighted rubrics with chain-of-thought verification traces across OpenAI, Anthropic, Gemini, and local models.',
-    icon: FlaskConical,
-    spec: 'CoT Reasoning · Temperature 0.0',
-  },
-  {
-    num: '03',
-    title: 'RAG Faithfulness Triad',
-    desc: 'Quantify context precision, context recall, and claim groundedness at the sentence level to eliminate silent hallucinations.',
-    icon: Layers,
-    spec: 'Span Attribution · Hallucination Flags',
-  },
-  {
-    num: '04',
-    title: 'Safety & Policy Guardrails',
-    desc: 'Screen model outputs against PII leakage, prompt injection, and institutional compliance policies before deployment.',
-    icon: ShieldCheck,
-    spec: 'Automated Red-Teaming · Audit Trails',
-  },
-  {
-    num: '05',
-    title: 'Regression Benchmarking',
-    desc: 'Compare prompt revisions and model upgrades side-by-side with statistical significance and automated CI/CD release gates.',
-    icon: Gauge,
-    spec: 'Pairwise Diff · Threshold Gates',
-  },
-  {
-    num: '06',
-    title: 'Async Job Orchestration',
-    desc: 'Run high-throughput batch evaluations with live progress telemetry, bounded retries, and persistent workspace storage.',
-    icon: Terminal,
-    spec: 'Live Telemetry · Idempotent Runs',
-  },
-];
+import { CAPABILITIES } from '../data/capabilities';
 
 const SDK_SNIPPET = `from evalium import EvalClient
 
@@ -209,9 +155,10 @@ export default function Landing() {
             {CAPABILITIES.map((cap) => {
               const Icon = cap.icon;
               return (
-                <article
-                  key={cap.num}
-                  className="p-6 bg-white dark:bg-[#11223A] border border-[#E5E7EB] dark:border-[#1E3554] rounded-[8px] flex flex-col justify-between"
+                <Link
+                  key={cap.slug}
+                  to={`/capabilities/${cap.slug}`}
+                  className="p-6 bg-white dark:bg-[#11223A] border border-[#E5E7EB] dark:border-[#1E3554] hover:border-[#2075CC] dark:hover:border-[#60A5FA] rounded-[8px] flex flex-col justify-between transition-colors group"
                 >
                   <div>
                     <div className="flex items-center justify-between mb-6">
@@ -229,10 +176,14 @@ export default function Landing() {
                       {cap.desc}
                     </p>
                   </div>
-                  <div className="mt-6 pt-4 border-t border-[#E5E7EB] dark:border-[#1E3554] text-[12px] font-mono text-[#5B6472] dark:text-slate-400">
-                    {cap.spec}
+                  <div className="mt-6 pt-4 border-t border-[#E5E7EB] dark:border-[#1E3554] flex items-center justify-between gap-3 text-[12px] font-mono text-[#5B6472] dark:text-slate-400">
+                    <span className="truncate">{cap.spec}</span>
+                    <span className="font-sans font-medium text-[#115AA4] dark:text-[#60A5FA] inline-flex items-center gap-1 shrink-0 group-hover:underline">
+                      <span>Details</span>
+                      <ArrowRight size={13} />
+                    </span>
                   </div>
-                </article>
+                </Link>
               );
             })}
           </div>

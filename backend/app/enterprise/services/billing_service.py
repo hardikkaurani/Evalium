@@ -19,6 +19,12 @@ from app.enterprise.models import (
 
 logger = structlog.get_logger()
 
+
+def _utcnow_naive() -> datetime:
+    """Returns a timezone-naive UTC datetime compatible with PostgreSQL TIMESTAMP WITHOUT TIME ZONE."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 try:
     import stripe
 except ImportError:
@@ -157,7 +163,7 @@ class BillingService:
                     name=p["name"],
                     price_monthly=p["price"],
                     limits={**p["limits"], "features": p["features"]},
-                    created_at=datetime.now(timezone.utc),
+                    created_at=_utcnow_naive(),
                 )
                 db.add(plan)
             else:
@@ -469,7 +475,7 @@ class BillingService:
                 id=event_id,
                 event_type=event_type,
                 payload=data_object if isinstance(data_object, dict) else {},
-                processed_at=datetime.now(timezone.utc),
+                processed_at=_utcnow_naive(),
             )
             db.add(webhook_record)
 
@@ -560,7 +566,7 @@ class BillingService:
                             amount=amount_paid,
                             status="paid",
                             pdf_url=pdf_url,
-                            created_at=datetime.now(timezone.utc),
+                            created_at=_utcnow_naive(),
                         )
                         db.add(invoice)
 
@@ -618,15 +624,16 @@ class BillingService:
         for old_sub in old_res.scalars().all():
             old_sub.status = "canceled"
 
+        now = _utcnow_naive()
         subscription = Subscription(
             id=uuid.uuid4(),
             organization_id=org_id,
             plan_id=plan.id,
             stripe_subscription_id=stripe_subscription_id,
             status="active",
-            current_period_start=datetime.now(timezone.utc),
-            current_period_end=datetime.now(timezone.utc) + timedelta(days=30),
-            created_at=datetime.now(timezone.utc),
+            current_period_start=now,
+            current_period_end=now + timedelta(days=30),
+            created_at=now,
         )
         db.add(subscription)
 
@@ -636,7 +643,7 @@ class BillingService:
             amount=plan.price_monthly,
             status="paid",
             pdf_url=f"https://api.evalforge.com/invoices/{uuid.uuid4().hex}.pdf",
-            created_at=datetime.now(timezone.utc),
+            created_at=now,
         )
         db.add(invoice)
         await db.commit()

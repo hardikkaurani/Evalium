@@ -13,6 +13,11 @@ from app.enterprise.exceptions import TenantAccessViolationException
 from app.enterprise.models import Invitation, Membership, Organization, Role
 
 
+def _utcnow_naive() -> datetime:
+    """Returns a timezone-naive UTC datetime compatible with PostgreSQL TIMESTAMP WITHOUT TIME ZONE."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
 class OrganizationService:
     """Manages multi-tenant organizations, onboarding, custom domains, branding, memberships, and RBAC."""
 
@@ -62,7 +67,7 @@ class OrganizationService:
                 organization_id=org_id,
                 name=role_name,
                 permissions=perms,
-                created_at=datetime.now(timezone.utc),
+                created_at=_utcnow_naive(),
             )
             db.add(role)
             await db.flush()
@@ -87,8 +92,8 @@ class OrganizationService:
                 logo_url=logo_url,
                 branding_settings=branding_settings or {},
                 security_policies=security_policies or {},
-                created_at=datetime.now(timezone.utc),
-                updated_at=datetime.now(timezone.utc),
+                created_at=_utcnow_naive(),
+                updated_at=_utcnow_naive(),
             )
             db.add(org)
             await db.flush()
@@ -107,8 +112,8 @@ class OrganizationService:
                 user_id=parsed_uid,
                 role_id=owner_role.id,
                 is_active=True,
-                created_at=datetime.now(timezone.utc),
-                updated_at=datetime.now(timezone.utc),
+                created_at=_utcnow_naive(),
+                updated_at=_utcnow_naive(),
             )
             db.add(membership)
             await db.commit()
@@ -133,7 +138,7 @@ class OrganizationService:
         if not org:
             raise TenantAccessViolationException("Organization not found")
         org.branding_settings = branding
-        org.updated_at = datetime.now(timezone.utc)
+        org.updated_at = _utcnow_naive()
         await db.commit()
         await db.refresh(org)
         return org
@@ -145,7 +150,7 @@ class OrganizationService:
         if not org:
             raise TenantAccessViolationException("Organization not found")
         org.custom_domain = domain
-        org.updated_at = datetime.now(timezone.utc)
+        org.updated_at = _utcnow_naive()
         await db.commit()
         await db.refresh(org)
         return org
@@ -239,7 +244,7 @@ class OrganizationService:
         clean_email = email.lower().strip()
         raw_token = secrets.token_urlsafe(32)
         token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
-        now = datetime.now(timezone.utc)
+        now = _utcnow_naive()
         expires_at = now + timedelta(days=7)
 
         # Check for existing pending invitation for same email in org
@@ -330,7 +335,7 @@ class OrganizationService:
 
         raw_token = secrets.token_urlsafe(32)
         token_hash = hashlib.sha256(raw_token.encode("utf-8")).hexdigest()
-        now = datetime.now(timezone.utc)
+        now = _utcnow_naive()
 
         invitation.token = token_hash
         invitation.status = "pending"
@@ -364,13 +369,11 @@ class OrganizationService:
                     f"Invitation is already {invitation.status}."
                 )
 
-            now = datetime.now(timezone.utc)
-            expires = invitation.expires_at.replace(
-                tzinfo=(
-                    timezone.utc
-                    if invitation.expires_at.tzinfo is None
-                    else invitation.expires_at.tzinfo
-                )
+            now = _utcnow_naive()
+            expires = (
+                invitation.expires_at.astimezone(timezone.utc).replace(tzinfo=None)
+                if invitation.expires_at.tzinfo
+                else invitation.expires_at
             )
             if now > expires:
                 invitation.status = "expired"
@@ -464,7 +467,7 @@ class OrganizationService:
         target_role = await self._get_or_create_default_role(db, org_id, new_role_name)
         membership.role = target_role
         membership.role_id = target_role.id
-        membership.updated_at = datetime.now(timezone.utc)
+        membership.updated_at = _utcnow_naive()
         await db.commit()
         stmt_reload = (
             select(Membership)
@@ -583,7 +586,7 @@ class OrganizationService:
         target_membership.role_id = owner_role.id
         owner_membership.role = demoted_role
         owner_membership.role_id = demoted_role.id
-        now = datetime.now(timezone.utc)
+        now = _utcnow_naive()
         target_membership.updated_at = now
         owner_membership.updated_at = now
 

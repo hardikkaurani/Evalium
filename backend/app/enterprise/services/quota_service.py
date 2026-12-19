@@ -9,6 +9,15 @@ from app.enterprise.exceptions import PlanQuotaExceededException
 from app.enterprise.models import Plan, Quota, Subscription, UsageRecord
 
 
+def _utcnow_naive() -> datetime:
+    """Returns a timezone-naive UTC datetime compatible with PostgreSQL TIMESTAMP WITHOUT TIME ZONE."""
+    return datetime.now(timezone.utc).replace(tzinfo=None)
+
+
+def _as_naive_utc(dt: datetime) -> datetime:
+    return dt.astimezone(timezone.utc).replace(tzinfo=None) if dt.tzinfo else dt
+
+
 class QuotaService:
     """Manages concurrency-safe usage metering, hard limits, warning thresholds, and billing cycle resets."""
 
@@ -82,17 +91,11 @@ class QuotaService:
             res = await db.execute(stmt)
             quota = res.scalar_one_or_none()
 
-        now = datetime.now(timezone.utc)
+        now = _utcnow_naive()
 
         if quota:
             # Handle monthly billing cycle reset
-            if quota.reset_at and now >= quota.reset_at.replace(
-                tzinfo=(
-                    timezone.utc
-                    if quota.reset_at.tzinfo is None
-                    else quota.reset_at.tzinfo
-                )
-            ):
+            if quota.reset_at and now >= _as_naive_utc(quota.reset_at):
                 quota.current_value = 0.0
                 quota.reset_at = now + timedelta(days=30)
 
@@ -187,7 +190,7 @@ class QuotaService:
         if amount <= 0:
             return True
 
-        now = datetime.now(timezone.utc)
+        now = _utcnow_naive()
         try:
             stmt = (
                 select(Quota)
@@ -210,13 +213,7 @@ class QuotaService:
             quota = res.scalar_one_or_none()
 
         if quota:
-            if quota.reset_at and now >= quota.reset_at.replace(
-                tzinfo=(
-                    timezone.utc
-                    if quota.reset_at.tzinfo is None
-                    else quota.reset_at.tzinfo
-                )
-            ):
+            if quota.reset_at and now >= _as_naive_utc(quota.reset_at):
                 quota.current_value = 0.0
                 quota.reset_at = now + timedelta(days=30)
 
@@ -279,7 +276,7 @@ class QuotaService:
         amount: float = 1.0,
     ) -> UsageRecord:
         """Records durable UsageRecord for consumed resource capacity."""
-        now = datetime.now(timezone.utc)
+        now = _utcnow_naive()
         record = UsageRecord(
             id=uuid.uuid4(),
             organization_id=org_id,

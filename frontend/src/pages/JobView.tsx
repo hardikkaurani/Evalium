@@ -141,7 +141,13 @@ export default function JobView() {
         onConfirm={() => {
           if (!mutation.isPending) mutation.mutate();
         }}
-        icon={action === 'cancel' ? <Ban size={19} strokeWidth={1.8} /> : <RotateCw size={19} strokeWidth={1.8} />}
+        icon={
+          action === 'cancel' ? (
+            <Ban size={19} strokeWidth={1.8} />
+          ) : (
+            <RotateCw size={19} strokeWidth={1.8} />
+          )
+        }
         variant={action === 'cancel' ? 'danger' : 'primary'}
         title={action === 'cancel' ? 'Cancel this job?' : 'Retry this job?'}
         subtitle={

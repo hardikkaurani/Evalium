@@ -311,12 +311,7 @@ export function ConnectionPage() {
                   />
                 )}
               </Field>
-              <Field
-                label="New password"
-                required
-                error={newPwdError}
-                hint="Minimum 8 characters."
-              >
+              <Field label="New password" required error={newPwdError} hint="Minimum 8 characters.">
                 {(id, describedBy) => (
                   <input
                     ref={newPwdRef}

@@ -141,8 +141,8 @@ export function Field({
   return (
     <div className="field">
       <div className="field-label-row">
-        <label htmlFor={id}>
-          {label}
+        <div style={{ display: 'inline-flex', alignItems: 'baseline', flexWrap: 'wrap' }}>
+          <label htmlFor={id}>{label}</label>
           {required && (
             <span aria-hidden="true" style={{ color: 'var(--danger)', marginLeft: 4 }}>
               *
@@ -153,7 +153,7 @@ export function Field({
               (optional)
             </span>
           )}
-        </label>
+        </div>
         {meta && <span className="field-meta mono">{meta}</span>}
       </div>
       {children(id, describedBy)}

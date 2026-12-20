@@ -119,7 +119,8 @@ export function resourceConfig(
       create: {
         label: 'New dataset',
         title: 'Create dataset',
-        subtitle: 'Define a versioned dataset container for prompts, candidate outputs, and references.',
+        subtitle:
+          'Define a versioned dataset container for prompts, candidate outputs, and references.',
         icon: <Database size={19} strokeWidth={1.8} />,
         submitLabel: 'Create dataset',
         busyLabel: 'Creating dataset…',
@@ -466,7 +467,9 @@ export default function ResourcePage({ kind }: { kind: string }) {
       setSelected(null);
       pushToast(
         'Record deleted',
-        deletedName ? `"${String(deletedName)}" was removed from this workspace.` : 'The record was removed.'
+        deletedName
+          ? `"${String(deletedName)}" was removed from this workspace.`
+          : 'The record was removed.'
       );
       await cache.invalidateQueries();
     },

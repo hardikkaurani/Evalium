@@ -36,9 +36,9 @@ test('real authentication, dataset import, evaluation execution, results and pro
 test('create project dialog traps focus, saves and restores context',async({page})=>{
   await connect(page);await page.goto('/projects');await page.getByRole('button',{name:'New project',exact:true}).click();
   const dialog=page.getByRole('dialog');await expect(dialog).toBeVisible();
-  await dialog.getByLabel('Name',{exact:true}).fill('Browser-created project');
+  await dialog.getByLabel('Project name').fill('Browser-created project');
   for(let i=0;i<8;i++){await page.keyboard.press('Tab');expect(await dialog.evaluate(d=>d.contains(document.activeElement))).toBeTruthy();}
-  await dialog.getByRole('button',{name:'New project',exact:true}).click();
+  await dialog.getByRole('button',{name:'Create project',exact:true}).click();
   await expect(dialog).not.toBeVisible();await expect(page.getByRole('cell',{name:'Browser-created project',exact:true})).toBeVisible();
 });
 

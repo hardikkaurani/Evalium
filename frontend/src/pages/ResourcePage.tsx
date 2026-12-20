@@ -1,14 +1,34 @@
-import { useState, type FormEvent } from 'react';
+import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowLeft, ArrowRight, Download, Plus, RefreshCw, Search } from 'lucide-react';
+import {
+  ArrowLeft,
+  ArrowRight,
+  Cpu,
+  Database,
+  Download,
+  FileBarChart2,
+  FileText,
+  Layers,
+  Plus,
+  RefreshCw,
+  Search,
+  Shield,
+  Trash2,
+  UserPlus,
+} from 'lucide-react';
 import { CreateProjectModal } from '../components/CreateProjectModal';
 import {
+  ResourceFormModal,
+  type ResourceCreateConfig,
+  type ResourceFormField,
+} from '../components/ResourceFormModal';
+import {
   Button,
+  ConfirmModal,
   DataTable,
   Empty,
   ErrorNotice,
-  Field,
   Loading,
   Modal,
   PageHeader,
@@ -23,20 +43,11 @@ import {
   download,
   getPage,
   getRecord,
-  unwrap,
   type RecordData,
 } from '../services/client';
 import { useProject } from '../layouts/WorkspaceShell';
 
-export type FormField = {
-  key: string;
-  label: string;
-  type?: 'textarea' | 'number' | 'json' | 'select' | 'email' | 'datasets';
-  required?: boolean;
-  options?: string[];
-  hint?: string;
-  initial?: string;
-};
+export type FormField = ResourceFormField;
 export type ResourceConfig = {
   title: string;
   description: string;
@@ -45,7 +56,7 @@ export type ResourceConfig = {
   columns: Column[];
   pagination?: 'offset' | 'page' | 'none';
   search?: boolean;
-  create?: { label: string; endpoint?: string; fields: FormField[]; extra?: RecordData };
+  create?: ResourceCreateConfig;
   detailPath?: string;
   deleteEndpoint?: string;
 };
@@ -64,8 +75,20 @@ const nameColumn: Column = {
 const columns = (...keys: string[]): Column[] =>
   keys.map((key) => ({ key, label: key.replace(/_/g, ' ').replace(/^./, (x) => x.toUpperCase()) }));
 const nameFields: FormField[] = [
-  { key: 'name', label: 'Name', required: true },
-  { key: 'description', label: 'Description', type: 'textarea' },
+  {
+    key: 'name',
+    label: 'Name',
+    required: true,
+    maxLength: 255,
+    placeholder: 'Enter a clear name',
+  },
+  {
+    key: 'description',
+    label: 'Description',
+    type: 'textarea',
+    maxLength: 2000,
+    placeholder: 'Add optional context or notes…',
+  },
 ];
 
 export function resourceConfig(
@@ -93,7 +116,33 @@ export function resourceConfig(
       pagination: 'offset',
       search: true,
       columns: [nameColumn, ...columns('visibility', 'status', 'created_at')],
-      create: { label: 'New dataset', fields: nameFields },
+      create: {
+        label: 'New dataset',
+        title: 'Create dataset',
+        subtitle: 'Define a versioned dataset container for prompts, candidate outputs, and references.',
+        icon: <Database size={19} strokeWidth={1.8} />,
+        submitLabel: 'Create dataset',
+        busyLabel: 'Creating dataset…',
+        successTitle: 'Dataset created',
+        fields: [
+          {
+            key: 'name',
+            label: 'Dataset name',
+            required: true,
+            maxLength: 255,
+            placeholder: 'e.g. Support QA Golden Set v1',
+            hint: 'Use a descriptive identifier for this evaluation dataset.',
+          },
+          {
+            key: 'description',
+            label: 'Description',
+            type: 'textarea',
+            maxLength: 2000,
+            placeholder: 'Describe the domain, source records, or intended evaluation scope…',
+            hint: 'Optional notes about test cases, annotation guidelines, or versioning.',
+          },
+        ],
+      },
       detailPath: `/projects/${projectId}/datasets`,
     },
     evaluations: {
@@ -114,8 +163,28 @@ export function resourceConfig(
       columns: [nameColumn, ...columns('tags', 'created_at')],
       create: {
         label: 'New benchmark',
+        title: 'Create benchmark',
+        subtitle: 'Group one or more datasets into a reusable benchmark suite.',
+        icon: <Layers size={19} strokeWidth={1.8} />,
+        submitLabel: 'Create benchmark',
+        busyLabel: 'Creating benchmark…',
+        successTitle: 'Benchmark created',
         fields: [
-          ...nameFields,
+          {
+            key: 'name',
+            label: 'Benchmark name',
+            required: true,
+            maxLength: 255,
+            placeholder: 'e.g. Enterprise Reasoning Suite',
+            hint: 'Identify this benchmark suite across runs and releases.',
+          },
+          {
+            key: 'description',
+            label: 'Description',
+            type: 'textarea',
+            maxLength: 2000,
+            placeholder: 'Describe the evaluation goals or release criteria…',
+          },
           {
             key: 'dataset_ids',
             label: 'Datasets',
@@ -164,13 +233,33 @@ export function resourceConfig(
       columns: [nameColumn, ...columns('is_active', 'created_at')],
       create: {
         label: 'New policy',
+        title: 'Create policy',
+        subtitle: 'Configure governance rules applied to project evaluation runs.',
+        icon: <Shield size={19} strokeWidth={1.8} />,
+        submitLabel: 'Create policy',
+        busyLabel: 'Creating policy…',
+        successTitle: 'Policy created',
         fields: [
-          ...nameFields,
+          {
+            key: 'name',
+            label: 'Policy name',
+            required: true,
+            maxLength: 255,
+            placeholder: 'e.g. Production Safety Gate',
+          },
+          {
+            key: 'description',
+            label: 'Description',
+            type: 'textarea',
+            maxLength: 2000,
+            placeholder: 'Describe when this policy applies and its enforcement thresholds…',
+          },
           {
             key: 'rules',
             label: 'Policy rules',
             type: 'json',
             initial: '{}',
+            placeholder: '{"min_score": 0.8}',
             hint: 'Policy rule configuration as a JSON object.',
           },
         ],
@@ -185,9 +274,21 @@ export function resourceConfig(
       columns: [nameColumn, ...columns('type', 'status', 'created_at')],
       create: {
         label: 'Generate report',
+        title: 'Generate report',
+        subtitle: 'Export project evaluation metrics and summaries in your chosen format.',
+        icon: <FileBarChart2 size={19} strokeWidth={1.8} />,
+        submitLabel: 'Generate report',
+        busyLabel: 'Generating report…',
+        successTitle: 'Report queued',
         endpoint: scope('/reports/generate'),
         fields: [
-          { key: 'name', label: 'Report name', required: true },
+          {
+            key: 'name',
+            label: 'Report name',
+            required: true,
+            maxLength: 255,
+            placeholder: 'e.g. Q4 Model Release Summary',
+          },
           { key: 'type', label: 'Format', type: 'select', options: ['PDF', 'CSV'], initial: 'PDF' },
         ],
       },
@@ -202,14 +303,34 @@ export function resourceConfig(
       detailPath: `/projects/${projectId}/jobs`,
       create: {
         label: 'New job',
+        title: 'Queue background job',
+        subtitle: 'Dispatch a background task to a configured project worker queue.',
+        icon: <Cpu size={19} strokeWidth={1.8} />,
+        submitLabel: 'Create job',
+        busyLabel: 'Queueing job…',
+        successTitle: 'Job queued',
         fields: [
-          { key: 'name', label: 'Job name', required: true },
-          { key: 'queue_name', label: 'Queue', initial: 'default', required: true },
+          {
+            key: 'name',
+            label: 'Job name',
+            required: true,
+            maxLength: 255,
+            placeholder: 'e.g. Batch Dataset Scoring',
+          },
+          {
+            key: 'queue_name',
+            label: 'Queue',
+            initial: 'default',
+            required: true,
+            maxLength: 100,
+            placeholder: 'default',
+          },
           {
             key: 'payload',
             label: 'Job parameters',
             type: 'json',
             initial: '{}',
+            placeholder: '{"batch_size": 50}',
             hint: 'Use the payload supported by your configured worker.',
           },
         ],
@@ -262,9 +383,22 @@ export function resourceConfig(
       columns: columns('user_id', 'role', 'workspace_id', 'created_at'),
       create: {
         label: 'Invite member',
+        title: 'Invite organization member',
+        subtitle: 'Grant workspace access by sending an invitation to a teammate.',
+        icon: <UserPlus size={19} strokeWidth={1.8} />,
+        submitLabel: 'Send invitation',
+        busyLabel: 'Sending invitation…',
+        successTitle: 'Invitation sent',
         endpoint: `/organizations/${orgId}/invitations`,
         fields: [
-          { key: 'email', label: 'Email address', type: 'email', required: true },
+          {
+            key: 'email',
+            label: 'Email address',
+            type: 'email',
+            required: true,
+            maxLength: 255,
+            placeholder: 'colleague@company.com',
+          },
           {
             key: 'role',
             label: 'Role',
@@ -287,128 +421,6 @@ export function resourceConfig(
   return config[kind] ?? null;
 }
 
-export function CreateForm({
-  config,
-  close,
-  saved,
-}: {
-  config: NonNullable<ResourceConfig['create']> & { path: string };
-  close: () => void;
-  saved: () => void;
-}) {
-  const cache = useQueryClient();
-  const { projectId } = useProject();
-  const datasetOptions = useQuery({
-    queryKey: ['form-datasets', projectId],
-    queryFn: ({ signal }) => getPage(`/datasets/?project_id=${projectId}&limit=100`, signal),
-    enabled: config.fields.some((f) => f.type === 'datasets'),
-  });
-  const [values, setValues] = useState<Record<string, string>>(() =>
-    Object.fromEntries(config.fields.map((f) => [f.key, f.initial ?? '']))
-  );
-  const [parseError, setParseError] = useState<unknown>(null);
-  const mutation = useMutation({
-    mutationFn: async (data: RecordData) => unwrap((await client.post(config.path, data)).data),
-    onSuccess: async () => {
-      await cache.invalidateQueries();
-      saved();
-      close();
-    },
-  });
-  const submit = (event: FormEvent) => {
-    event.preventDefault();
-    if (mutation.isPending) return;
-    setParseError(null);
-    try {
-      const payload: RecordData = { ...config.extra };
-      for (const f of config.fields) {
-        const v = values[f.key]?.trim();
-        if (!v && !f.required) continue;
-        payload[f.key] =
-          f.type === 'json' || f.type === 'datasets'
-            ? JSON.parse(v)
-            : f.type === 'number'
-              ? Number(v)
-              : v;
-      }
-      mutation.mutate(payload);
-    } catch {
-      setParseError(new Error('Enter valid JSON in the configuration field.'));
-    }
-  };
-  return (
-    <form onSubmit={submit} className="form-stack">
-      {(parseError || mutation.error) && <ErrorNotice error={parseError || mutation.error} />}{' '}
-      {config.fields.map((field) => (
-        <Field key={field.key} label={field.label} hint={field.hint}>
-          {(id) =>
-            field.type === 'datasets' ? (
-              <select
-                multiple
-                id={id}
-                className="control"
-                required
-                value={JSON.parse(values[field.key] || '[]')}
-                onChange={(e) =>
-                  setValues({
-                    ...values,
-                    [field.key]: JSON.stringify(
-                      Array.from(e.target.selectedOptions, (o) => o.value)
-                    ),
-                  })
-                }
-              >
-                {datasetOptions.data?.items.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.name}
-                  </option>
-                ))}
-              </select>
-            ) : field.type === 'textarea' || field.type === 'json' ? (
-              <textarea
-                id={id}
-                className={`control ${field.type === 'json' ? 'mono' : ''}`}
-                required={field.required}
-                value={values[field.key]}
-                onChange={(e) => setValues({ ...values, [field.key]: e.target.value })}
-              />
-            ) : field.type === 'select' ? (
-              <select
-                id={id}
-                className="control"
-                value={values[field.key]}
-                onChange={(e) => setValues({ ...values, [field.key]: e.target.value })}
-              >
-                {field.options?.map((o) => (
-                  <option key={o}>{o}</option>
-                ))}
-              </select>
-            ) : (
-              <input
-                id={id}
-                className="control"
-                type={field.type ?? 'text'}
-                required={field.required}
-                maxLength={field.type === 'number' ? undefined : 2000}
-                value={values[field.key]}
-                onChange={(e) => setValues({ ...values, [field.key]: e.target.value })}
-              />
-            )
-          }
-        </Field>
-      ))}
-      <div className="actions" style={{ justifyContent: 'flex-end' }}>
-        <Button onClick={close} disabled={mutation.isPending}>
-          Cancel
-        </Button>
-        <Button variant="primary" type="submit" busy={mutation.isPending}>
-          {config.label}
-        </Button>
-      </div>
-    </form>
-  );
-}
-
 export default function ResourcePage({ kind }: { kind: string }) {
   const { projectId, projects, pushToast } = useProject();
   const navigate = useNavigate();
@@ -426,7 +438,6 @@ export default function ResourcePage({ kind }: { kind: string }) {
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<RecordData | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [notice, setNotice] = useState('');
   const [actionError, setActionError] = useState<unknown>(null);
   const endpoint = config?.endpoint ?? '';
   const pagination = config?.pagination;
@@ -450,9 +461,13 @@ export default function ResourcePage({ kind }: { kind: string }) {
       await client.delete(`${config?.deleteEndpoint}/${selected?.id}`);
     },
     onSuccess: async () => {
+      const deletedName = selected?.name;
       setConfirmDelete(false);
       setSelected(null);
-      setNotice('Deleted successfully.');
+      pushToast(
+        'Record deleted',
+        deletedName ? `"${String(deletedName)}" was removed from this workspace.` : 'The record was removed.'
+      );
       await cache.invalidateQueries();
     },
   });
@@ -548,11 +563,6 @@ export default function ResourcePage({ kind }: { kind: string }) {
           </>
         }
       />
-      {notice && (
-        <div className="notice" role="status">
-          {notice}
-        </div>
-      )}
       {actionError !== null && <ErrorNotice error={actionError} />}
       {kind === 'webhooks' && (
         <div className="notice info">
@@ -616,6 +626,11 @@ export default function ResourcePage({ kind }: { kind: string }) {
                   <Plus size={16} />
                   Create your first project
                 </Button>
+              ) : kind === 'datasets' ? (
+                <Button variant="primary" disabled={DEMO_MODE} onClick={() => setOpen(true)}>
+                  <Plus size={16} />
+                  Create your first dataset
+                </Button>
               ) : undefined
             }
           />
@@ -654,22 +669,33 @@ export default function ResourcePage({ kind }: { kind: string }) {
           }}
         />
       ) : (
-        <Modal title={config.create?.label ?? 'Create'} open={open} close={() => setOpen(false)}>
-          {open && config.create && (
-            <CreateForm
-              config={{ ...config.create, path: config.create.endpoint ?? endpoint }}
-              close={() => setOpen(false)}
-              saved={() => setNotice('Saved successfully.')}
-            />
-          )}
-        </Modal>
+        config.create && (
+          <ResourceFormModal
+            open={open}
+            onClose={() => setOpen(false)}
+            config={{ ...config.create, path: config.create.endpoint ?? endpoint }}
+            onCreated={(created) => {
+              const title = config.create?.successTitle ?? 'Saved';
+              const recordName = created?.name ?? created?.email;
+              pushToast(
+                title,
+                recordName
+                  ? `"${String(recordName)}" has been added to this workspace.`
+                  : 'Your changes have been saved.'
+              );
+            }}
+          />
+        )
       )}
       <Modal
+        icon={<FileText size={19} strokeWidth={1.8} />}
         title={String(selected?.name ?? 'Record details')}
+        subtitle={`Inspecting ${config.title.toLowerCase()} metadata and properties.`}
         open={!!selected && !confirmDelete}
         close={() => setSelected(null)}
         footer={
           <>
+            <Button onClick={() => setSelected(null)}>Close</Button>
             {kind === 'reports' && selected?.status === 'COMPLETED' && (
               <Button
                 disabled={DEMO_MODE}
@@ -692,7 +718,7 @@ export default function ResourcePage({ kind }: { kind: string }) {
                     await client.post(`/jobs/scheduler/jobs/${selected.id}/toggle`);
                     setSelected(null);
                     await query.refetch();
-                    setNotice('Schedule updated.');
+                    pushToast('Schedule updated', 'The recurring schedule state has changed.');
                   } catch (e) {
                     setActionError(e);
                   }
@@ -702,7 +728,14 @@ export default function ResourcePage({ kind }: { kind: string }) {
               </Button>
             )}
             {config.deleteEndpoint && (
-              <Button variant="danger" disabled={DEMO_MODE} onClick={() => setConfirmDelete(true)}>
+              <Button
+                variant="danger"
+                disabled={DEMO_MODE}
+                onClick={() => {
+                  remove.reset();
+                  setConfirmDelete(true);
+                }}
+              >
                 Delete
               </Button>
             )}
@@ -711,25 +744,30 @@ export default function ResourcePage({ kind }: { kind: string }) {
       >
         {selected && <RecordDetails record={selected} />}
       </Modal>
-      <Modal
-        title="Delete this record?"
+      <ConfirmModal
         open={confirmDelete}
-        close={() => setConfirmDelete(false)}
-        footer={
-          <>
-            <Button onClick={() => setConfirmDelete(false)}>Cancel</Button>
-            <Button variant="danger" busy={remove.isPending} onClick={() => remove.mutate()}>
-              Delete record
-            </Button>
-          </>
-        }
+        onClose={() => {
+          if (!remove.isPending) {
+            remove.reset();
+            setConfirmDelete(false);
+          }
+        }}
+        onConfirm={() => {
+          if (!remove.isPending) remove.mutate();
+        }}
+        icon={<Trash2 size={19} strokeWidth={1.8} />}
+        title="Delete this record?"
+        subtitle="This action cannot be undone."
+        confirmLabel="Delete record"
+        busyLabel="Deleting…"
+        busy={remove.isPending}
+        error={remove.error}
       >
         <p>
           This removes {formatValue(selected?.name)} from this workspace. Confirm that it is no
           longer needed.
         </p>
-        {remove.error && <ErrorNotice error={remove.error} />}
-      </Modal>
+      </ConfirmModal>
       {kind === 'projects' && projects.length === 0 && (
         <p className="muted">Projects inherit the workspace assigned to your API key.</p>
       )}

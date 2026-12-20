@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from 'react';
-import { AlertCircle, ArrowRight, Box, Loader2, X } from 'lucide-react';
+import { AlertCircle, ArrowRight, Box, CheckCircle2, Loader2, X } from 'lucide-react';
 import { errorMessage, redactText, type RecordData } from '../services/client';
 export function Button({
   children,
@@ -121,28 +121,68 @@ export function Field({
   label,
   children,
   hint,
+  error,
+  required,
+  optional,
+  meta,
 }: {
   label: string;
-  children: (id: string) => ReactNode;
+  children: (id: string, describedBy?: string) => ReactNode;
   hint?: string;
+  error?: string | null;
+  required?: boolean;
+  optional?: boolean;
+  meta?: string;
 }) {
   const id = useId();
+  const hintId = hint ? `${id}-hint` : undefined;
+  const errorId = error ? `${id}-error` : undefined;
+  const describedBy = [errorId, hintId].filter(Boolean).join(' ') || undefined;
   return (
     <div className="field">
-      <label htmlFor={id}>{label}</label>
-      {children(id)}
-      {hint && <small>{hint}</small>}
+      <div className="field-label-row">
+        <label htmlFor={id}>
+          {label}
+          {required && (
+            <span aria-hidden="true" style={{ color: 'var(--danger)', marginLeft: 4 }}>
+              *
+            </span>
+          )}
+          {optional && (
+            <span className="field-meta" style={{ marginLeft: 6 }}>
+              (optional)
+            </span>
+          )}
+        </label>
+        {meta && <span className="field-meta mono">{meta}</span>}
+      </div>
+      {children(id, describedBy)}
+      {error && (
+        <div id={errorId} className="field-error" role="alert">
+          <AlertCircle size={13} aria-hidden="true" />
+          <span>{error}</span>
+        </div>
+      )}
+      {hint && <small id={hintId}>{hint}</small>}
     </div>
   );
 }
 export function Modal({
   title,
+  subtitle,
+  icon,
+  size = 'md',
+  preventClose = false,
   open,
   close,
   children,
   footer,
 }: {
   title: string;
+  subtitle?: string;
+  icon?: ReactNode;
+  size?: 'md' | 'lg';
+  preventClose?: boolean;
   open: boolean;
   close: () => void;
   children: ReactNode;
@@ -150,21 +190,26 @@ export function Modal({
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const id = useId();
+  const subtitleId = subtitle ? `${id}-subtitle` : undefined;
   useEffect(() => {
     const dialog = ref.current;
-    const previous = document.activeElement as HTMLElement | null;
-    if (open) dialog?.showModal();
-    else dialog?.close();
-    return () => {
+    if (!open || !dialog) {
       dialog?.close();
+      return;
+    }
+    const previous = document.activeElement as HTMLElement | null;
+    if (!dialog.open) dialog.showModal();
+    return () => {
+      if (dialog.open) dialog.close();
       previous?.focus();
     };
   }, [open]);
   return (
     <dialog
       ref={ref}
-      className="modal"
+      className={`modal ${size === 'lg' ? 'modal-lg' : ''}`}
       aria-labelledby={id}
+      aria-describedby={subtitleId}
       onKeyDown={(event) => {
         if (event.key !== 'Tab') return;
         const controls = Array.from(
@@ -184,18 +229,73 @@ export function Modal({
       }}
       onCancel={(e) => {
         e.preventDefault();
-        close();
+        if (!preventClose) close();
       }}
     >
       <div className="modal-header">
-        <h2 id={id}>{title}</h2>
-        <Button className="icon-button" variant="quiet" aria-label="Close dialog" onClick={close}>
+        <div className="modal-title-group">
+          {icon && (
+            <div className="modal-icon-badge" aria-hidden="true">
+              {icon}
+            </div>
+          )}
+          <div>
+            <h2 id={id}>{title}</h2>
+            {subtitle && (
+              <p id={subtitleId} className="modal-subtitle">
+                {subtitle}
+              </p>
+            )}
+          </div>
+        </div>
+        <Button
+          className="icon-button"
+          variant="quiet"
+          aria-label="Close dialog"
+          disabled={preventClose}
+          onClick={close}
+        >
           <X size={18} />
         </Button>
       </div>
       <div className="modal-body">{children}</div>
       {footer && <div className="modal-footer">{footer}</div>}
     </dialog>
+  );
+}
+export type ToastItem = {
+  id: number;
+  title: string;
+  description?: string;
+};
+export function Toast({
+  toasts,
+  onDismiss,
+}: {
+  toasts: ToastItem[];
+  onDismiss: (id: number) => void;
+}) {
+  if (!toasts.length) return null;
+  return (
+    <div className="toast-region" role="status" aria-live="polite" aria-atomic="false">
+      {toasts.map((item) => (
+        <div className="toast" key={item.id}>
+          <CheckCircle2 size={18} className="toast-icon" aria-hidden="true" />
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <div className="toast-title">{item.title}</div>
+            {item.description && <div className="toast-description">{item.description}</div>}
+          </div>
+          <Button
+            className="icon-button"
+            variant="quiet"
+            aria-label="Dismiss notification"
+            onClick={() => onDismiss(item.id)}
+          >
+            <X size={15} />
+          </Button>
+        </div>
+      ))}
+    </div>
   );
 }
 export function formatValue(value: unknown): string {

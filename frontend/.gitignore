@@ -24,5 +24,6 @@ dist-ssr
 *.sw?
 
 .vercel
+.vitest
 playwright-report
 test-results

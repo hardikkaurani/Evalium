@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useNavigate } from 'react-router-dom';
 import { ArrowLeft, ArrowRight, Download, Plus, RefreshCw, Search } from 'lucide-react';
+import { CreateProjectModal } from '../components/CreateProjectModal';
 import {
   Button,
   DataTable,
@@ -409,7 +410,7 @@ export function CreateForm({
 }
 
 export default function ResourcePage({ kind }: { kind: string }) {
-  const { projectId, projects } = useProject();
+  const { projectId, projects, pushToast } = useProject();
   const navigate = useNavigate();
   const cache = useQueryClient();
   const connection = useQuery({
@@ -639,15 +640,30 @@ export default function ResourcePage({ kind }: { kind: string }) {
           </div>
         )}
       </Panel>
-      <Modal title={config.create?.label ?? 'Create'} open={open} close={() => setOpen(false)}>
-        {open && config.create && (
-          <CreateForm
-            config={{ ...config.create, path: config.create.endpoint ?? endpoint }}
-            close={() => setOpen(false)}
-            saved={() => setNotice('Saved successfully.')}
-          />
-        )}
-      </Modal>
+      {kind === 'projects' ? (
+        <CreateProjectModal
+          open={open}
+          onClose={() => setOpen(false)}
+          onCreated={(created) => {
+            pushToast(
+              'Project created',
+              created?.name
+                ? `"${String(created.name)}" is ready for datasets and evaluations.`
+                : 'Your new project is ready.'
+            );
+          }}
+        />
+      ) : (
+        <Modal title={config.create?.label ?? 'Create'} open={open} close={() => setOpen(false)}>
+          {open && config.create && (
+            <CreateForm
+              config={{ ...config.create, path: config.create.endpoint ?? endpoint }}
+              close={() => setOpen(false)}
+              saved={() => setNotice('Saved successfully.')}
+            />
+          )}
+        </Modal>
+      )}
       <Modal
         title={String(selected?.name ?? 'Record details')}
         open={!!selected && !confirmDelete}

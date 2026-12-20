@@ -1,8 +1,10 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Trash2 } from 'lucide-react';
 import {
   Button,
+  ConfirmModal,
   ErrorNotice,
   Field,
   Loading,
@@ -14,14 +16,53 @@ import { useConnection } from '../context/ConnectionContext';
 import { ThemeControl, useProject } from '../layouts/WorkspaceShell';
 import { API_URL, client, DEMO_MODE, getRecord, unwrap } from '../services/client';
 export function WorkspaceSettingsPage() {
-  const { project } = useProject();
+  const { project, pushToast } = useProject();
   const cache = useQueryClient();
+  const nameRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(String(project?.name ?? ''));
   const [description, setDescription] = useState(String(project?.description ?? ''));
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+
+  useEffect(() => {
+    setName(String(project?.name ?? ''));
+    setDescription(String(project?.description ?? ''));
+    setSubmitAttempted(false);
+  }, [project?.id, project?.name, project?.description]);
+
+  const trimmedName = name.trim();
+  const nameError =
+    submitAttempted && !trimmedName
+      ? 'Project name is required.'
+      : trimmedName.length > 255
+        ? 'Project name must be 255 characters or fewer.'
+        : null;
+  const descriptionError =
+    description.length > 2000 ? 'Description must be 2000 characters or fewer.' : null;
+
   const mutation = useMutation({
-    mutationFn: () => client.patch(`/projects/${project?.id}`, { name: name.trim(), description }),
-    onSuccess: () => cache.invalidateQueries({ queryKey: ['projects'] }),
+    mutationFn: () =>
+      client.patch(`/projects/${project?.id}`, {
+        name: trimmedName,
+        description: description.trim(),
+      }),
+    onSuccess: async () => {
+      await cache.invalidateQueries({ queryKey: ['projects'] });
+      pushToast('Project updated', `"${trimmedName}" settings have been saved.`);
+    },
   });
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (mutation.isPending) return;
+    setSubmitAttempted(true);
+    if (!trimmedName || trimmedName.length > 255) {
+      nameRef.current?.focus();
+      return;
+    }
+    if (description.length > 2000) return;
+    mutation.mutate();
+  };
+
   return (
     <div className="page form-width">
       <PageHeader
@@ -36,44 +77,59 @@ export function WorkspaceSettingsPage() {
         <ThemeControl />
       </section>
       {project && (
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (!mutation.isPending) mutation.mutate();
-          }}
-          className="form-section"
-        >
+        <form onSubmit={handleSubmit} className="form-section" noValidate>
           <div>
             <h2>Project details</h2>
             <p>Changes apply to the active project.</p>
           </div>
           <div className="form-stack">
             {mutation.error && <ErrorNotice error={mutation.error} />}{' '}
-            {mutation.isSuccess && (
-              <div className="notice" role="status">
-                Project settings saved.
-              </div>
-            )}
-            <Field label="Project name">
-              {(id) => (
+            <Field
+              label="Project name"
+              required
+              meta={`${trimmedName.length}/255`}
+              error={nameError}
+            >
+              {(id, describedBy) => (
                 <input
+                  ref={nameRef}
                   id={id}
                   className="control"
                   required
                   maxLength={255}
+                  disabled={mutation.isPending}
+                  aria-invalid={nameError ? 'true' : undefined}
+                  aria-describedby={describedBy}
+                  placeholder="e.g. Customer Support RAG v2"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (mutation.error) mutation.reset();
+                  }}
                 />
               )}
             </Field>
-            <Field label="Description">
-              {(id) => (
+            <Field
+              label="Description"
+              optional
+              meta={`${description.length}/2000`}
+              error={descriptionError}
+            >
+              {(id, describedBy) => (
                 <textarea
                   id={id}
+                  rows={3}
                   className="control"
                   maxLength={2000}
+                  disabled={mutation.isPending}
+                  aria-invalid={descriptionError ? 'true' : undefined}
+                  aria-describedby={describedBy}
+                  placeholder="Describe the project scope or governance goals…"
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={(e) => {
+                    setDescription(e.target.value);
+                    if (mutation.error) mutation.reset();
+                  }}
                 />
               )}
             </Field>
@@ -82,9 +138,9 @@ export function WorkspaceSettingsPage() {
                 type="submit"
                 variant="primary"
                 busy={mutation.isPending}
-                disabled={DEMO_MODE || !name.trim()}
+                disabled={DEMO_MODE || mutation.isPending}
               >
-                Save changes
+                {mutation.isPending ? 'Saving changes…' : 'Save changes'}
               </Button>
             </div>
           </div>
@@ -118,12 +174,16 @@ export function WorkspaceSettingsPage() {
 }
 export function ConnectionPage() {
   const { connect, disconnect } = useConnection();
+  const { pushToast } = useProject();
+  const currentPwdRef = useRef<HTMLInputElement>(null);
+  const newPwdRef = useRef<HTMLInputElement>(null);
+  const deletePwdRef = useRef<HTMLInputElement>(null);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [pwdStatus, setPwdStatus] = useState<string | null>(null);
-  const [pwdError, setPwdError] = useState<unknown>(null);
+  const [pwdSubmitAttempted, setPwdSubmitAttempted] = useState(false);
   const [deletePassword, setDeletePassword] = useState('');
-  const [deleteError, setDeleteError] = useState<unknown>(null);
+  const [deleteSubmitAttempted, setDeleteSubmitAttempted] = useState(false);
+  const [confirmDeleteAccount, setConfirmDeleteAccount] = useState(false);
 
   const query = useQuery({
     queryKey: ['connection'],
@@ -131,11 +191,8 @@ export function ConnectionPage() {
     enabled: !DEMO_MODE,
   });
 
-  const handlePasswordChange = async (event: FormEvent) => {
-    event.preventDefault();
-    setPwdError(null);
-    setPwdStatus(null);
-    try {
+  const passwordMutation = useMutation({
+    mutationFn: async () => {
       const res = await client.post('/auth/change-password', {
         current_password: currentPassword,
         new_password: newPassword,
@@ -144,23 +201,57 @@ export function ConnectionPage() {
       if (data?.api_key) {
         await connect(data.api_key);
       }
+    },
+    onSuccess: () => {
       setCurrentPassword('');
       setNewPassword('');
-      setPwdStatus('Password updated and active session key rotated.');
-    } catch (e) {
-      setPwdError(e);
+      setPwdSubmitAttempted(false);
+      pushToast('Password updated', 'Your password was updated and your session key was rotated.');
+    },
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: () => client.delete('/auth/account', { data: { password: deletePassword } }),
+    onSuccess: () => {
+      setConfirmDeleteAccount(false);
+      disconnect();
+    },
+  });
+
+  const currentPwdError =
+    pwdSubmitAttempted && !currentPassword ? 'Current password is required.' : null;
+  const newPwdError =
+    pwdSubmitAttempted && newPassword.length < 8
+      ? 'New password must be at least 8 characters.'
+      : null;
+  const deletePwdError =
+    deleteSubmitAttempted && !deletePassword ? 'Confirm your current password to continue.' : null;
+
+  const handlePasswordChange = (event: FormEvent) => {
+    event.preventDefault();
+    if (passwordMutation.isPending) return;
+    setPwdSubmitAttempted(true);
+    if (!currentPassword) {
+      currentPwdRef.current?.focus();
+      return;
     }
+    if (newPassword.length < 8) {
+      newPwdRef.current?.focus();
+      return;
+    }
+    passwordMutation.mutate();
   };
 
-  const handleDeleteAccount = async (event: FormEvent) => {
+  const handleDeleteAccount = (event: FormEvent) => {
     event.preventDefault();
-    setDeleteError(null);
-    try {
-      await client.delete('/auth/account', { data: { password: deletePassword } });
-      disconnect();
-    } catch (e) {
-      setDeleteError(e);
+    if (deleteMutation.isPending) return;
+    setDeleteSubmitAttempted(true);
+    if (!deletePassword) {
+      deletePwdRef.current?.focus();
+      return;
     }
+    deleteMutation.reset();
+    setConfirmDeleteAccount(true);
   };
 
   return (
@@ -198,73 +289,117 @@ export function ConnectionPage() {
       {!DEMO_MODE && (
         <>
           <Panel title="Change password">
-            <form className="panel-body form-stack" onSubmit={handlePasswordChange}>
-              {pwdError !== null && <ErrorNotice error={pwdError} />}
-              {pwdStatus && (
-                <div role="status" className="notice">
-                  {pwdStatus}
-                </div>
-              )}
-              <Field label="Current password">
-                {(id) => (
+            <form className="panel-body form-stack" onSubmit={handlePasswordChange} noValidate>
+              {passwordMutation.error !== null && <ErrorNotice error={passwordMutation.error} />}
+              <Field label="Current password" required error={currentPwdError}>
+                {(id, describedBy) => (
                   <input
+                    ref={currentPwdRef}
                     id={id}
-                    className="input"
+                    className="control"
                     type="password"
                     autoComplete="current-password"
                     required
+                    disabled={passwordMutation.isPending}
+                    aria-invalid={currentPwdError ? 'true' : undefined}
+                    aria-describedby={describedBy}
                     value={currentPassword}
-                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    onChange={(e) => {
+                      setCurrentPassword(e.target.value);
+                      if (passwordMutation.error) passwordMutation.reset();
+                    }}
                   />
                 )}
               </Field>
-              <Field label="New password">
-                {(id) => (
+              <Field label="New password" required error={newPwdError} hint="Minimum 8 characters.">
+                {(id, describedBy) => (
                   <input
+                    ref={newPwdRef}
                     id={id}
-                    className="input"
+                    className="control"
                     type="password"
                     autoComplete="new-password"
                     minLength={8}
                     required
+                    disabled={passwordMutation.isPending}
+                    aria-invalid={newPwdError ? 'true' : undefined}
+                    aria-describedby={describedBy}
                     value={newPassword}
-                    onChange={(e) => setNewPassword(e.target.value)}
+                    onChange={(e) => {
+                      setNewPassword(e.target.value);
+                      if (passwordMutation.error) passwordMutation.reset();
+                    }}
                   />
                 )}
               </Field>
               <div>
-                <Button type="submit" disabled={!currentPassword || newPassword.length < 8}>
-                  Update password
+                <Button
+                  type="submit"
+                  variant="primary"
+                  busy={passwordMutation.isPending}
+                  disabled={passwordMutation.isPending}
+                >
+                  {passwordMutation.isPending ? 'Updating password…' : 'Update password'}
                 </Button>
               </div>
             </form>
           </Panel>
           <Panel title="Delete account">
-            <form className="panel-body form-stack" onSubmit={handleDeleteAccount}>
-              {deleteError !== null && <ErrorNotice error={deleteError} />}
+            <form className="panel-body form-stack" onSubmit={handleDeleteAccount} noValidate>
               <p className="muted">
                 Deactivates your email/password login and revokes all active session keys.
               </p>
-              <Field label="Confirm password">
-                {(id) => (
+              <Field label="Confirm password" required error={deletePwdError}>
+                {(id, describedBy) => (
                   <input
+                    ref={deletePwdRef}
                     id={id}
-                    className="input"
+                    className="control"
                     type="password"
                     autoComplete="current-password"
                     required
+                    disabled={deleteMutation.isPending}
+                    aria-invalid={deletePwdError ? 'true' : undefined}
+                    aria-describedby={describedBy}
                     value={deletePassword}
-                    onChange={(e) => setDeletePassword(e.target.value)}
+                    onChange={(e) => {
+                      setDeletePassword(e.target.value);
+                      if (deleteMutation.error) deleteMutation.reset();
+                    }}
                   />
                 )}
               </Field>
               <div>
-                <Button variant="danger" type="submit" disabled={!deletePassword}>
+                <Button variant="danger" type="submit" disabled={deleteMutation.isPending}>
                   Delete account
                 </Button>
               </div>
             </form>
           </Panel>
+          <ConfirmModal
+            open={confirmDeleteAccount}
+            onClose={() => {
+              if (!deleteMutation.isPending) {
+                deleteMutation.reset();
+                setConfirmDeleteAccount(false);
+              }
+            }}
+            onConfirm={() => {
+              if (!deleteMutation.isPending) deleteMutation.mutate();
+            }}
+            icon={<Trash2 size={19} strokeWidth={1.8} />}
+            title="Delete your account?"
+            subtitle="This permanently deactivates your login and revokes active keys."
+            confirmLabel="Delete account"
+            busyLabel="Deleting account…"
+            busy={deleteMutation.isPending}
+            error={deleteMutation.error}
+          >
+            <p>
+              Your email/password login will be deactivated and all active workspace session keys
+              will be revoked immediately.
+            </p>
+          </ConfirmModal>
         </>
       )}
     </div>

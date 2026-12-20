@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowLeft, Play, Upload } from 'lucide-react';
@@ -18,13 +18,35 @@ import { client, DEMO_MODE, getPage, getRecord, unwrap, type RecordData } from '
 import { useProject } from '../layouts/WorkspaceShell';
 
 export function ImportDataset() {
-  const { projectId } = useProject();
+  const { projectId, pushToast } = useProject();
   const navigate = useNavigate();
   const cache = useQueryClient();
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [file, setFile] = useState<File | null>(null);
+  const [touchedName, setTouchedName] = useState(false);
+  const [touchedFile, setTouchedFile] = useState(false);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
   const [error, setError] = useState<unknown>(null);
+
+  const trimmedName = name.trim();
+  const nameError =
+    (touchedName || submitAttempted) && !trimmedName
+      ? 'Dataset name is required.'
+      : trimmedName.length > 255
+        ? 'Dataset name must be 255 characters or fewer.'
+        : null;
+  const descriptionError =
+    description.length > 2000 ? 'Description must be 2000 characters or fewer.' : null;
+  const fileError =
+    (touchedFile || submitAttempted) && !file
+      ? 'Choose a CSV, JSON, or JSONL file.'
+      : file && (!/\.(csv|json|jsonl)$/i.test(file.name) || file.size > 100 * 1024 * 1024)
+        ? 'Choose a CSV, JSON, or JSONL file smaller than 100 MB.'
+        : null;
+
   const mutation = useMutation({
     mutationFn: async () => {
       if (!file) throw new Error('Choose a CSV, JSON, or JSONL file.');
@@ -32,8 +54,8 @@ export function ImportDataset() {
         throw new Error('Choose a CSV, JSON, or JSONL file smaller than 100 MB.');
       const data = new FormData();
       data.set('project_id', projectId);
-      data.set('dataset_name', name.trim());
-      data.set('description', description);
+      data.set('dataset_name', trimmedName);
+      data.set('description', description.trim());
       data.set('version_label', 'v1');
       data.set('file', file);
       const result = unwrap(
@@ -47,9 +69,29 @@ export function ImportDataset() {
     },
     onSuccess: async () => {
       await cache.invalidateQueries();
+      pushToast('Dataset imported', `"${trimmedName}" is ready for evaluation runs.`);
       navigate(`/projects/${projectId}/datasets`);
     },
   });
+
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    if (mutation.isPending) return;
+    setSubmitAttempted(true);
+    setTouchedName(true);
+    setTouchedFile(true);
+    if (!trimmedName || trimmedName.length > 255) {
+      nameInputRef.current?.focus();
+      return;
+    }
+    if (description.length > 2000) return;
+    if (!file || !/\.(csv|json|jsonl)$/i.test(file.name) || file.size > 100 * 1024 * 1024) {
+      fileInputRef.current?.focus();
+      return;
+    }
+    mutation.mutate();
+  };
+
   return (
     <div className="page form-width">
       <PageHeader
@@ -62,13 +104,7 @@ export function ImportDataset() {
           </Link>
         }
       />
-      <form
-        className="form-stack"
-        onSubmit={(e) => {
-          e.preventDefault();
-          if (!mutation.isPending) mutation.mutate();
-        }}
-      >
+      <form className="form-stack" onSubmit={handleSubmit} noValidate>
         {Boolean(mutation.error || error) && <ErrorNotice error={mutation.error || error} />}
         <section className="form-section">
           <div>
@@ -76,26 +112,53 @@ export function ImportDataset() {
             <p>Give this collection a name your team can recognize.</p>
           </div>
           <div className="form-stack">
-            <Field label="Dataset name">
-              {(id) => (
+            <Field
+              label="Dataset name"
+              required
+              meta={`${trimmedName.length}/255`}
+              error={nameError}
+            >
+              {(id, describedBy) => (
                 <input
+                  ref={nameInputRef}
                   id={id}
                   required
                   maxLength={255}
+                  disabled={mutation.isPending}
+                  aria-invalid={nameError ? 'true' : undefined}
+                  aria-describedby={describedBy}
                   className="control"
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="Customer support questions"
+                  onBlur={() => setTouchedName(true)}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (mutation.error) mutation.reset();
+                  }}
+                  placeholder="e.g. Customer support questions"
                 />
               )}
             </Field>
-            <Field label="Description (optional)">
-              {(id) => (
+            <Field
+              label="Description"
+              optional
+              meta={`${description.length}/2000`}
+              error={descriptionError}
+            >
+              {(id, describedBy) => (
                 <textarea
                   id={id}
+                  rows={3}
+                  maxLength={2000}
+                  disabled={mutation.isPending}
+                  aria-invalid={descriptionError ? 'true' : undefined}
+                  aria-describedby={describedBy}
+                  placeholder="Describe the prompts, candidate outputs, or reference criteria…"
                   className="control"
                   value={description}
-                  onChange={(e) => setDescription(e.target.value)}
+                  onChange={(e) => {
+                    setDescription(e.target.value);
+                    if (mutation.error) mutation.reset();
+                  }}
                 />
               )}
             </Field>
@@ -109,18 +172,26 @@ export function ImportDataset() {
           <div className="form-stack">
             <Field
               label="Dataset file"
+              required
+              error={fileError}
               hint="Include prompt, candidate_output, and reference_output fields. A dataset version is created on import."
             >
-              {(id) => (
+              {(id, describedBy) => (
                 <input
+                  ref={fileInputRef}
                   id={id}
                   className="control"
                   type="file"
                   accept=".csv,.json,.jsonl"
                   required
+                  disabled={mutation.isPending}
+                  aria-invalid={fileError ? 'true' : undefined}
+                  aria-describedby={describedBy}
                   onChange={(e) => {
                     setFile(e.target.files?.[0] ?? null);
+                    setTouchedFile(true);
                     setError(null);
+                    if (mutation.error) mutation.reset();
                   }}
                 />
               )}
@@ -136,10 +207,10 @@ export function ImportDataset() {
             type="submit"
             variant="primary"
             busy={mutation.isPending}
-            disabled={DEMO_MODE || !name.trim() || !file}
+            disabled={DEMO_MODE || mutation.isPending}
           >
             <Upload size={16} />
-            Import dataset
+            {mutation.isPending ? 'Importing dataset…' : 'Import dataset'}
           </Button>
         </div>
       </form>
@@ -148,15 +219,22 @@ export function ImportDataset() {
 }
 
 export function NewEvaluation() {
-  const { projectId } = useProject();
+  const { projectId, pushToast } = useProject();
   const navigate = useNavigate();
   const cache = useQueryClient();
+  const nameRef = useRef<HTMLInputElement>(null);
+  const datasetRef = useRef<HTMLSelectElement>(null);
+  const versionRef = useRef<HTMLSelectElement>(null);
+  const judgeRef = useRef<HTMLSelectElement>(null);
+  const providerRef = useRef<HTMLSelectElement>(null);
+  const modelRef = useRef<HTMLInputElement>(null);
   const [name, setName] = useState('');
   const [dataset, setDataset] = useState('');
   const [version, setVersion] = useState('');
   const [provider, setProvider] = useState('');
   const [judge, setJudge] = useState('');
   const [model, setModel] = useState('');
+  const [submitAttempted, setSubmitAttempted] = useState(false);
   const metadata = useQuery({
     queryKey: ['evaluation-options', projectId],
     queryFn: async ({ signal }) => {
@@ -199,12 +277,52 @@ export function NewEvaluation() {
     },
     onSuccess: async (id) => {
       await cache.invalidateQueries();
+      pushToast('Evaluation completed', `"${name.trim()}" finished executing.`);
       navigate(`/projects/${projectId}/evaluations/${id}`);
     },
   });
+  const trimmedName = name.trim();
+  const nameError =
+    submitAttempted && !trimmedName
+      ? 'Evaluation name is required.'
+      : trimmedName.length > 255
+        ? 'Evaluation name must be 255 characters or fewer.'
+        : null;
+  const datasetError = submitAttempted && !dataset ? 'Select a dataset.' : null;
+  const versionError = submitAttempted && !version ? 'Select a dataset version.' : null;
+  const judgeError = submitAttempted && !judge ? 'Select a judge.' : null;
+  const providerError = submitAttempted && !provider ? 'Select a provider.' : null;
+  const modelError = submitAttempted && !model.trim() ? 'Model identifier is required.' : null;
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    if (!mutation.isPending) mutation.mutate();
+    if (mutation.isPending || createdId) return;
+    setSubmitAttempted(true);
+    if (!trimmedName || trimmedName.length > 255) {
+      nameRef.current?.focus();
+      return;
+    }
+    if (!dataset) {
+      datasetRef.current?.focus();
+      return;
+    }
+    if (!version) {
+      versionRef.current?.focus();
+      return;
+    }
+    if (!judge) {
+      judgeRef.current?.focus();
+      return;
+    }
+    if (!provider) {
+      providerRef.current?.focus();
+      return;
+    }
+    if (!model.trim()) {
+      modelRef.current?.focus();
+      return;
+    }
+    mutation.mutate();
   };
   return (
     <div className="page form-width">
@@ -235,7 +353,7 @@ export function NewEvaluation() {
           />
         </Panel>
       ) : (
-        <form className="form-stack" onSubmit={submit}>
+        <form className="form-stack" onSubmit={submit} noValidate>
           {mutation.error && <ErrorNotice error={mutation.error} />}{' '}
           {createdId && mutation.error && (
             <div className="notice info">
@@ -250,17 +368,28 @@ export function NewEvaluation() {
               <h2>Evaluation details</h2>
               <p>A descriptive name makes it easier to compare runs later.</p>
             </div>
-            <Field label="Evaluation name">
-              {(id) => (
+            <Field
+              label="Evaluation name"
+              required
+              meta={`${trimmedName.length}/255`}
+              error={nameError}
+            >
+              {(id, describedBy) => (
                 <input
+                  ref={nameRef}
                   id={id}
                   required
                   maxLength={255}
                   className="control"
-                  placeholder="Support response quality"
+                  placeholder="e.g. Support response quality"
+                  aria-invalid={nameError ? 'true' : undefined}
+                  aria-describedby={describedBy}
                   value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  disabled={!!createdId}
+                  onChange={(e) => {
+                    setName(e.target.value);
+                    if (mutation.error) mutation.reset();
+                  }}
+                  disabled={!!createdId || mutation.isPending}
                 />
               )}
             </Field>
@@ -271,14 +400,17 @@ export function NewEvaluation() {
               <p>Each run uses a specific dataset version.</p>
             </div>
             <div className="form-stack">
-              <Field label="Dataset">
-                {(id) => (
+              <Field label="Dataset" required error={datasetError}>
+                {(id, describedBy) => (
                   <select
+                    ref={datasetRef}
                     id={id}
                     required
                     className="control"
+                    aria-invalid={datasetError ? 'true' : undefined}
+                    aria-describedby={describedBy}
                     value={dataset}
-                    disabled={!!createdId}
+                    disabled={!!createdId || mutation.isPending}
                     onChange={(e) => {
                       setDataset(e.target.value);
                       setVersion('');
@@ -293,14 +425,17 @@ export function NewEvaluation() {
                   </select>
                 )}
               </Field>
-              <Field label="Version">
-                {(id) => (
+              <Field label="Version" required error={versionError}>
+                {(id, describedBy) => (
                   <select
+                    ref={versionRef}
                     id={id}
                     required
                     className="control"
+                    aria-invalid={versionError ? 'true' : undefined}
+                    aria-describedby={describedBy}
                     value={version}
-                    disabled={!dataset || versions.isPending || !!createdId}
+                    disabled={!dataset || versions.isPending || !!createdId || mutation.isPending}
                     onChange={(e) => setVersion(e.target.value)}
                   >
                     <option value="">Select a version</option>
@@ -325,14 +460,17 @@ export function NewEvaluation() {
             </div>
             <div className="form-stack">
               <div className="form-grid">
-                <Field label="Judge">
-                  {(id) => (
+                <Field label="Judge" required error={judgeError}>
+                  {(id, describedBy) => (
                     <select
+                      ref={judgeRef}
                       id={id}
                       required
                       className="control"
+                      aria-invalid={judgeError ? 'true' : undefined}
+                      aria-describedby={describedBy}
                       value={judge}
-                      disabled={!!createdId}
+                      disabled={!!createdId || mutation.isPending}
                       onChange={(e) => setJudge(e.target.value)}
                     >
                       <option value="">Select a judge</option>
@@ -344,14 +482,17 @@ export function NewEvaluation() {
                     </select>
                   )}
                 </Field>
-                <Field label="Provider">
-                  {(id) => (
+                <Field label="Provider" required error={providerError}>
+                  {(id, describedBy) => (
                     <select
+                      ref={providerRef}
                       id={id}
                       required
                       className="control"
+                      aria-invalid={providerError ? 'true' : undefined}
+                      aria-describedby={describedBy}
                       value={provider}
-                      disabled={!!createdId}
+                      disabled={!!createdId || mutation.isPending}
                       onChange={(e) => {
                         setProvider(e.target.value);
                         const p = metadata.data.providers.items.find(
@@ -370,13 +511,22 @@ export function NewEvaluation() {
                   )}
                 </Field>
               </div>
-              <Field label="Model" hint="Use a model supported by the selected provider.">
-                {(id) => (
+              <Field
+                label="Model"
+                required
+                error={modelError}
+                hint="Use a model supported by the selected provider."
+              >
+                {(id, describedBy) => (
                   <input
+                    ref={modelRef}
                     id={id}
                     className="control"
+                    aria-invalid={modelError ? 'true' : undefined}
+                    aria-describedby={describedBy}
+                    placeholder="e.g. gemini-2.5-flash"
                     value={model}
-                    disabled={!!createdId}
+                    disabled={!!createdId || mutation.isPending}
                     onChange={(e) => setModel(e.target.value)}
                     required
                   />
@@ -392,7 +542,7 @@ export function NewEvaluation() {
               type="submit"
               variant="primary"
               busy={mutation.isPending}
-              disabled={DEMO_MODE || !version || !judge || !provider || !name.trim() || !!createdId}
+              disabled={DEMO_MODE || mutation.isPending || !!createdId}
             >
               <Play size={15} />
               {mutation.isPending ? 'Running evaluation…' : 'Run evaluation'}

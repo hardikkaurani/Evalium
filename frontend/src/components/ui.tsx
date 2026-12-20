@@ -141,8 +141,8 @@ export function Field({
   return (
     <div className="field">
       <div className="field-label-row">
-        <label htmlFor={id}>
-          {label}
+        <div style={{ display: 'inline-flex', alignItems: 'baseline', flexWrap: 'wrap' }}>
+          <label htmlFor={id}>{label}</label>
           {required && (
             <span aria-hidden="true" style={{ color: 'var(--danger)', marginLeft: 4 }}>
               *
@@ -153,7 +153,7 @@ export function Field({
               (optional)
             </span>
           )}
-        </label>
+        </div>
         {meta && <span className="field-meta mono">{meta}</span>}
       </div>
       {children(id, describedBy)}
@@ -171,6 +171,7 @@ export function Modal({
   title,
   subtitle,
   icon,
+  iconTone = 'accent',
   size = 'md',
   preventClose = false,
   open,
@@ -181,6 +182,7 @@ export function Modal({
   title: string;
   subtitle?: string;
   icon?: ReactNode;
+  iconTone?: 'accent' | 'danger';
   size?: 'md' | 'lg';
   preventClose?: boolean;
   open: boolean;
@@ -235,7 +237,10 @@ export function Modal({
       <div className="modal-header">
         <div className="modal-title-group">
           {icon && (
-            <div className="modal-icon-badge" aria-hidden="true">
+            <div
+              className={`modal-icon-badge ${iconTone === 'danger' ? 'danger' : ''}`}
+              aria-hidden="true"
+            >
               {icon}
             </div>
           )}
@@ -261,6 +266,76 @@ export function Modal({
       <div className="modal-body">{children}</div>
       {footer && <div className="modal-footer">{footer}</div>}
     </dialog>
+  );
+}
+export function ConfirmModal({
+  open,
+  onClose,
+  onConfirm,
+  title,
+  subtitle,
+  icon,
+  variant = 'danger',
+  confirmLabel,
+  busyLabel,
+  cancelLabel = 'Cancel',
+  busy = false,
+  error,
+  children,
+}: {
+  open: boolean;
+  onClose: () => void;
+  onConfirm: () => void;
+  title: string;
+  subtitle?: string;
+  icon?: ReactNode;
+  variant?: 'danger' | 'primary';
+  confirmLabel: string;
+  busyLabel?: string;
+  cancelLabel?: string;
+  busy?: boolean;
+  error?: unknown;
+  children: ReactNode;
+}) {
+  return (
+    <Modal
+      open={open}
+      close={() => {
+        if (!busy) onClose();
+      }}
+      preventClose={busy}
+      icon={icon}
+      iconTone={variant === 'danger' ? 'danger' : 'accent'}
+      title={title}
+      subtitle={subtitle}
+      footer={
+        <>
+          <Button
+            onClick={() => {
+              if (!busy) onClose();
+            }}
+            disabled={busy}
+          >
+            {cancelLabel}
+          </Button>
+          <Button
+            variant={variant}
+            busy={busy}
+            disabled={busy}
+            onClick={() => {
+              if (!busy) onConfirm();
+            }}
+          >
+            {busy && busyLabel ? busyLabel : confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <div className="form-stack">
+        {Boolean(error) && <ErrorNotice error={error} />}
+        {children}
+      </div>
+    </Modal>
   );
 }
 export type ToastItem = {

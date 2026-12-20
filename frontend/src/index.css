@@ -869,6 +869,18 @@ pre {
   border-color: rgba(96, 165, 250, 0.32);
 }
 
+.modal-icon-badge.danger {
+  background: rgba(185, 28, 28, 0.08);
+  color: var(--danger);
+  border-color: rgba(185, 28, 28, 0.22);
+}
+
+:root[data-theme='dark'] .modal-icon-badge.danger {
+  background: rgba(248, 113, 113, 0.14);
+  color: #f87171;
+  border-color: rgba(248, 113, 113, 0.32);
+}
+
 .modal-title-group h2 {
   font-size: 20px;
   line-height: 1.25;

@@ -15,6 +15,7 @@ from app.datasets.metadata.engine import DatasetMetadataEngine
 from app.datasets.parsers.parsers import DatasetParser
 from app.datasets.repositories.dataset import DatasetRepository
 from app.datasets.services.dataset import DatasetService
+from app.datasets.storage.base import BaseStorage
 from app.datasets.storage.local import LocalStorage
 from app.datasets.validators.validators import DatasetValidator
 from app.models.dataset import ExportJob, ImportJob
@@ -24,11 +25,11 @@ from app.utils.time import get_utc_now
 class ImportExportService:
     """Service layer orchestrating file imports/exports, validations, storage, and status updates."""
 
-    def __init__(self, db: AsyncSession):
+    def __init__(self, db: AsyncSession, storage: BaseStorage | None = None):
         self.db = db
         self.dataset_repo = DatasetRepository(db)
         self.project_repo = ProjectRepository(db)
-        self.storage = LocalStorage()
+        self.storage = storage if storage is not None else LocalStorage()
 
     async def create_import_job(
         self, project_id: str, file_format: str, workspace_id: Optional[str] = None
@@ -86,14 +87,10 @@ class ImportExportService:
         if job.project_id != project_id:
             raise DatasetNotFoundException(job_id, f"Import job '{job_id}' not found.")
 
+        saved_filename: Optional[str] = None
         try:
             job.status = "PROCESSING"
             job.progress = 10.0
-
-            filename = f"import_{job.id}.{job.file_format}"
-            saved_path = await self.storage.save(filename, io.BytesIO(file_content))
-            job.file_path = saved_path
-            await self.db.commit()
 
             # 1. Encoding check
             is_valid_encoding, err = DatasetValidator.validate_file_content(
@@ -103,13 +100,11 @@ class ImportExportService:
                 raise DatasetValidationException(f"Encoding check failed: {err}")
 
             job.progress = 25.0
-            await self.db.commit()
 
             # 2. Parse file
             records = DatasetParser.parse(file_content, job.file_format)
             job.total_records = len(records)
             job.progress = 50.0
-            await self.db.commit()
 
             # 3. Validate schema / integrity
             validation_report = DatasetValidator.validate_records(records)
@@ -122,9 +117,15 @@ class ImportExportService:
                 )
 
             job.progress = 70.0
-            await self.db.commit()
 
-            # 4. Profile metadata and calculate fingerprint
+            # 4. Persist raw file to configured storage after validation passes
+            filename = f"import_{job.id}.{job.file_format}"
+            saved_path = await self.storage.save(filename, io.BytesIO(file_content))
+            saved_filename = filename
+            job.file_path = saved_path
+            await self.db.flush()
+
+            # 5. Profile metadata and calculate fingerprint
             profile = DatasetMetadataEngine.profile_dataset(records)
             fingerprint = DatasetMetadataEngine.calculate_fingerprint(records)
 
@@ -186,10 +187,19 @@ class ImportExportService:
             }
 
         except Exception as e:
-            job.status = "FAILED"
-            job.error_message = str(e)
-            job.completed_at = get_utc_now()
-            await self.db.commit()
+            await self.db.rollback()
+            if "saved_filename" in locals() and saved_filename:
+                try:
+                    await self.storage.delete(saved_filename)
+                except Exception:
+                    pass
+            failed_job = await self.db.get(ImportJob, job_id)
+            if failed_job:
+                failed_job.status = "FAILED"
+                failed_job.file_path = None
+                failed_job.error_message = str(e)
+                failed_job.completed_at = get_utc_now()
+                await self.db.commit()
             raise e
 
     async def create_export_job(
@@ -323,6 +333,7 @@ class ImportExportService:
             # Save in storage
             filename = f"export_{job.id}.{fmt}"
             saved_path = await self.storage.save(filename, buffer)
+            saved_filename = filename
 
             job.file_path = saved_path
             job.status = "COMPLETED"
@@ -333,8 +344,17 @@ class ImportExportService:
             return saved_path
 
         except Exception as e:
-            job.status = "FAILED"
-            job.error_message = str(e)
-            job.completed_at = get_utc_now()
-            await self.db.commit()
+            await self.db.rollback()
+            if "saved_filename" in locals() and saved_filename:
+                try:
+                    await self.storage.delete(saved_filename)
+                except Exception:
+                    pass
+            failed_job = await self.db.get(ExportJob, job_id)
+            if failed_job:
+                failed_job.status = "FAILED"
+                failed_job.file_path = None
+                failed_job.error_message = str(e)
+                failed_job.completed_at = get_utc_now()
+                await self.db.commit()
             raise e

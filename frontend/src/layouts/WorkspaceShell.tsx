@@ -26,11 +26,17 @@ import { DEMO_MODE, getPage, type RecordData } from '../services/client';
 import { useConnection } from '../context/ConnectionContext';
 import { useTheme, type Theme } from '../context/ThemeContext';
 import { EvaliumLogo } from '../components/EvaliumLogo';
-import { Button, Empty, ErrorNotice, Loading } from '../components/ui';
+import { Button, Empty, ErrorNotice, Loading, Toast, type ToastItem } from '../components/ui';
 
-const Context = createContext<{ projectId: string; project?: RecordData; projects: RecordData[] }>({
+const Context = createContext<{
+  projectId: string;
+  project?: RecordData;
+  projects: RecordData[];
+  pushToast: (title: string, description?: string) => void;
+}>({
   projectId: '',
   projects: [],
+  pushToast: () => undefined,
 });
 export const useProject = () => useContext(Context);
 export function Brand() {
@@ -85,6 +91,15 @@ export default function WorkspaceShell() {
   const { disconnect } = useConnection();
   const [selected, setSelected] = useState(() => sessionStorage.getItem('evalforge_project') || '');
   const [open, setOpen] = useState(false);
+  const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const toastIdRef = useRef(0);
+  const pushToast = (title: string, description?: string) => {
+    const id = ++toastIdRef.current;
+    setToasts((prev) => [...prev, { id, title, description }]);
+    window.setTimeout(() => {
+      setToasts((prev) => prev.filter((item) => item.id !== id));
+    }, 4500);
+  };
   const sidebarRef = useRef<HTMLElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
   const query = useQuery({
@@ -183,7 +198,7 @@ export default function WorkspaceShell() {
   const title =
     groups.flatMap((g) => g.links).find((item) => item.to === location.pathname)?.name || 'Details';
   return (
-    <Context.Provider value={{ projectId, project, projects }}>
+    <Context.Provider value={{ projectId, project, projects, pushToast }}>
       <a className="skip-link" href="#main">
         Skip to content
       </a>
@@ -336,6 +351,10 @@ export default function WorkspaceShell() {
           </a>
         </footer>
       </div>
+      <Toast
+        toasts={toasts}
+        onDismiss={(id) => setToasts((prev) => prev.filter((item) => item.id !== id))}
+      />
     </Context.Provider>
   );
 }

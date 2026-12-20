@@ -23,6 +23,7 @@ from app.datasets.exceptions.exceptions import (
     DatasetNotFoundException,
     DatasetValidationException,
     InvalidDatasetFormatException,
+    StorageException,
 )
 from app.datasets.schemas.dataset import (
     DatasetCreate,
@@ -39,6 +40,7 @@ from app.datasets.schemas.dataset import (
 )
 from app.datasets.services.dataset import DatasetService
 from app.datasets.services.import_export import ImportExportService
+from app.datasets.storage.local import LocalStorage
 from app.models.dataset import ExportJob, ImportJob
 
 router = APIRouter(prefix="/datasets", tags=["datasets"])
@@ -377,7 +379,10 @@ async def import_dataset(
     current_key: Any = Depends(get_current_api_key),
 ):
     workspace_id = extract_workspace_id(current_key)
-    import_export_service = ImportExportService(db)
+    try:
+        import_export_service = ImportExportService(db)
+    except StorageException as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
     # Validate file size, extension, path security, and structure
     file_format, content = await validate_and_read_upload_file(file)
@@ -575,7 +580,10 @@ async def export_dataset(
     current_key: Any = Depends(get_current_api_key),
 ):
     workspace_id = extract_workspace_id(current_key)
-    import_export_service = ImportExportService(db)
+    try:
+        import_export_service = ImportExportService(db)
+    except StorageException as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
     try:
         job = await import_export_service.create_export_job(
             project_id, file_format, dataset_id, workspace_id=workspace_id
@@ -601,8 +609,10 @@ async def download_file(
     current_key: Any = Depends(get_current_api_key),
 ):
     workspace_id = extract_workspace_id(current_key)
-    base_dir = os.path.realpath("datasets")
-    os.makedirs(base_dir, exist_ok=True)
+    try:
+        base_dir = os.path.realpath(LocalStorage().base_directory)
+    except StorageException as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
 
     try:
         if "\\" in filename or ".." in filename:

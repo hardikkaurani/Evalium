@@ -90,6 +90,9 @@ class Settings(BaseSettings):
     REDIS_DB: int = Field(0, ge=0)
     REDIS_URL: str | None = None
 
+    # Dataset Storage Configuration
+    DATASET_STORAGE_DIR: str = "datasets"
+
     # Logging Configuration
     LOG_LEVEL: Literal["debug", "info", "warning", "error", "critical"] = "info"
     JSON_LOGS: bool = False

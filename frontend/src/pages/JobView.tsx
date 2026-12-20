@@ -1,14 +1,14 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
-import { ArrowLeft } from 'lucide-react';
+import { ArrowLeft, Ban, RotateCw } from 'lucide-react';
 import {
   Button,
+  ConfirmModal,
   DataTable,
   Empty,
   ErrorNotice,
   Loading,
-  Modal,
   PageHeader,
   Panel,
   RecordDetails,
@@ -19,8 +19,8 @@ import { useProject } from '../layouts/WorkspaceShell';
 import { useJobProgress } from '../hooks/useJobProgress';
 export default function JobView() {
   const { jobId } = useParams();
-  const { projectId } = useProject();
-  const [action, setAction] = useState('');
+  const { projectId, pushToast } = useProject();
+  const [action, setAction] = useState<'cancel' | 'retry' | ''>('');
   const query = useQuery({
     queryKey: ['job', jobId],
     queryFn: ({ signal }) => getRecord(`/jobs/${jobId}`, signal),
@@ -32,7 +32,14 @@ export default function JobView() {
   const mutation = useMutation({
     mutationFn: () => client.post(`/jobs/${jobId}/${action}`),
     onSuccess: async () => {
+      const completedAction = action;
       setAction('');
+      pushToast(
+        completedAction === 'cancel' ? 'Job cancelled' : 'Job retried',
+        completedAction === 'cancel'
+          ? 'Cancellation has been requested for this background job.'
+          : 'The background job has been queued again.'
+      );
       await query.refetch();
     },
   });
@@ -62,9 +69,22 @@ export default function JobView() {
             <span className="muted">{stream}</span>
             <Button onClick={() => void query.refetch()}>Refresh</Button>
             {['FAILED', 'CANCELLED', 'EXPIRED', 'COMPLETED'].includes(String(query.data.status)) ? (
-              <Button onClick={() => setAction('retry')}>Retry job</Button>
+              <Button
+                onClick={() => {
+                  mutation.reset();
+                  setAction('retry');
+                }}
+              >
+                Retry job
+              </Button>
             ) : (
-              <Button variant="danger" onClick={() => setAction('cancel')}>
+              <Button
+                variant="danger"
+                onClick={() => {
+                  mutation.reset();
+                  setAction('cancel');
+                }}
+              >
                 Cancel job
               </Button>
             )}
@@ -110,30 +130,37 @@ export default function JobView() {
           </Panel>
         </>
       )}
-      <Modal
-        title={action === 'cancel' ? 'Cancel this job?' : 'Retry this job?'}
+      <ConfirmModal
         open={!!action}
-        close={() => setAction('')}
-        footer={
-          <>
-            <Button onClick={() => setAction('')}>Back</Button>
-            <Button
-              busy={mutation.isPending}
-              variant={action === 'cancel' ? 'danger' : 'primary'}
-              onClick={() => mutation.mutate()}
-            >
-              Confirm {action}
-            </Button>
-          </>
+        onClose={() => {
+          if (!mutation.isPending) {
+            mutation.reset();
+            setAction('');
+          }
+        }}
+        onConfirm={() => {
+          if (!mutation.isPending) mutation.mutate();
+        }}
+        icon={action === 'cancel' ? <Ban size={19} strokeWidth={1.8} /> : <RotateCw size={19} strokeWidth={1.8} />}
+        variant={action === 'cancel' ? 'danger' : 'primary'}
+        title={action === 'cancel' ? 'Cancel this job?' : 'Retry this job?'}
+        subtitle={
+          action === 'cancel'
+            ? 'Stop queued or in-progress execution.'
+            : 'Re-queue this job with its original parameters.'
         }
+        cancelLabel="Back"
+        confirmLabel={action === 'cancel' ? 'Confirm cancel' : 'Confirm retry'}
+        busyLabel={action === 'cancel' ? 'Cancelling…' : 'Queueing…'}
+        busy={mutation.isPending}
+        error={mutation.error}
       >
         <p>
           {action === 'cancel'
             ? 'The worker will be asked to stop processing this job.'
             : 'The job will be queued again. This may repeat provider calls and incur charges.'}
         </p>
-        {mutation.error && <ErrorNotice error={mutation.error} />}
-      </Modal>
+      </ConfirmModal>
     </div>
   );
 }

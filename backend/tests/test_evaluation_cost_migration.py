@@ -256,3 +256,124 @@ async def test_evaluation_pipeline_reference_mock_against_alembic_migrated_schem
         await engine.dispose()
 
 
+@pytest.mark.skipif(
+    not os.getenv("TEST_POSTGRES_URL"),
+    reason="TEST_POSTGRES_URL is not configured for live PostgreSQL integration tests.",
+)
+@pytest.mark.asyncio
+async def test_postgres_evaluation_cost_columns_migration_and_persistence(
+    monkeypatch: pytest.MonkeyPatch,
+):
+    from app.config.config import settings
+    from app.models.evaluation import (
+        Evaluation,
+        EvaluationResult,
+        EvaluationRun,
+        ProviderMetadata,
+    )
+    from app.models.project import Project
+
+    pg_url = os.environ["TEST_POSTGRES_URL"]
+    schema_name = f"eval_cost_{uuid.uuid4().hex[:10]}"
+    sync_url = _to_sync_alembic_url(pg_url, schema_name=schema_name)
+    async_url = _to_asyncpg_url(pg_url)
+
+    monkeypatch.setattr(settings, "DATABASE_URL", async_url)
+    cfg = _make_alembic_config(sync_url)
+
+    async_engine = create_async_engine(async_url)
+    session_factory = async_sessionmaker(
+        async_engine, class_=AsyncSession, expire_on_commit=False
+    )
+
+    try:
+        try:
+            async with async_engine.begin() as conn:
+                await conn.exec_driver_sql(f'CREATE SCHEMA "{schema_name}"')
+        except Exception as exc:
+            pytest.fail(
+                f"[asyncpg] Schema setup failed: {_sanitize_pg_error(exc, async_url)}"
+            )
+
+        try:
+            command.upgrade(cfg, "head")
+        except Exception as exc:
+            pytest.fail(
+                f"[psycopg2/alembic] Upgrade failed: {_sanitize_pg_error(exc, sync_url)}"
+            )
+
+        async with async_engine.connect() as conn:
+            rows = (
+                await conn.execute(
+                    sa.text(
+                        "SELECT table_name, column_name, data_type, is_nullable "
+                        "FROM information_schema.columns "
+                        "WHERE table_schema = :schema "
+                        "AND ((table_name = 'evaluation_runs' AND column_name = 'total_cost_usd') "
+                        "OR (table_name = 'provider_metadata' AND column_name = 'cost_usd')) "
+                        "ORDER BY table_name"
+                    ),
+                    {"schema": schema_name},
+                )
+            ).fetchall()
+        assert rows == [
+            ("evaluation_runs", "total_cost_usd", "double precision", "YES"),
+            ("provider_metadata", "cost_usd", "double precision", "YES"),
+        ]
+
+        async with session_factory() as db:
+            await db.execute(sa.text(f'SET LOCAL search_path TO "{schema_name}"'))
+            assert (
+                await db.execute(sa.text("SELECT current_schema()"))
+            ).scalar_one() == schema_name
+
+            proj = Project(id=str(uuid.uuid4()), name="PG Cost Project")
+            ev = Evaluation(
+                id=str(uuid.uuid4()), project_id=proj.id, name="PG Cost Eval"
+            )
+            run = EvaluationRun(
+                id=str(uuid.uuid4()),
+                evaluation_id=ev.id,
+                status="COMPLETED",
+                judge="reference",
+                provider="mock",
+                provider_model="mock-model",
+                total_cost_usd=0.0125,
+            )
+            res = EvaluationResult(
+                id=str(uuid.uuid4()),
+                run_id=run.id,
+                input_prompt="prompt",
+                model_output="output",
+                status="COMPLETED",
+                score=1.0,
+                passed=True,
+            )
+            pm = ProviderMetadata(
+                id=str(uuid.uuid4()),
+                result_id=res.id,
+                provider_name="mock",
+                model_name="mock-model",
+                cost_usd=0.0125,
+            )
+            db.add_all([proj, ev, run, res, pm])
+            await db.commit()
+
+            await db.execute(sa.text(f'SET LOCAL search_path TO "{schema_name}"'))
+            fetched_run = await db.get(EvaluationRun, run.id)
+            fetched_pm = await db.get(ProviderMetadata, pm.id)
+            assert fetched_run is not None
+            assert fetched_run.total_cost_usd == pytest.approx(0.0125)
+            assert fetched_pm is not None
+            assert fetched_pm.cost_usd == pytest.approx(0.0125)
+
+        command.downgrade(cfg, "k7d8e9f0a1b2")
+        command.upgrade(cfg, "l8e9f0a1b2c3")
+    finally:
+        try:
+            async with async_engine.begin() as conn:
+                await conn.exec_driver_sql(
+                    f'DROP SCHEMA IF EXISTS "{schema_name}" CASCADE'
+                )
+        finally:
+            await async_engine.dispose()

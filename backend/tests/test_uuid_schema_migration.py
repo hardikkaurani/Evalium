@@ -24,13 +24,22 @@ def _make_alembic_config(db_url: str) -> Config:
 
 
 def _to_asyncpg_url(pg_url: str) -> str:
-    """Ensure a PostgreSQL URL uses the asyncpg driver while preserving query options."""
+    """Ensure a PostgreSQL URL uses asyncpg without unsupported libpq-only parameters."""
     from sqlalchemy.engine import make_url
 
     parsed = make_url(pg_url)
     if parsed.drivername in ("postgres", "postgresql"):
         parsed = parsed.set(drivername="postgresql+asyncpg")
-    return parsed.render_as_string(hide_password=False)
+
+    query = dict(parsed.query)
+    # asyncpg.connect() does not accept libpq's channel_binding or sslmode kwargs.
+    query.pop("channel_binding", None)
+    if "sslmode" in query and "ssl" not in query:
+        query["ssl"] = query.pop("sslmode")
+    else:
+        query.pop("sslmode", None)
+
+    return parsed.set(query=query).render_as_string(hide_password=False)
 
 
 def _to_sync_alembic_url(pg_url: str, schema_name: str | None = None) -> str:
@@ -40,9 +49,21 @@ def _to_sync_alembic_url(pg_url: str, schema_name: str | None = None) -> str:
     parsed = make_url(pg_url)
     query = dict(parsed.query)
     if "ssl" in query and "sslmode" not in query:
-        query["sslmode"] = query.pop("ssl")
+        ssl_val = str(query.pop("ssl")).strip()
+        query["sslmode"] = (
+            "require" if ssl_val.lower() in ("true", "1", "yes") else ssl_val
+        )
     else:
         query.pop("ssl", None)
+
+    host = (parsed.host or "").lower()
+    if (
+        "sslmode" not in query
+        and host
+        and host not in ("localhost", "127.0.0.1", "::1")
+    ):
+        query["sslmode"] = "require"
+
     if schema_name:
         existing_options = query.get("options")
         search_opt = f"-csearch_path={schema_name}"
@@ -52,6 +73,65 @@ def _to_sync_alembic_url(pg_url: str, schema_name: str | None = None) -> str:
     return parsed.set(drivername="postgresql", query=query).render_as_string(
         hide_password=False
     )
+
+
+def _sanitize_pg_error(exc: Exception, raw_url: str) -> str:
+    """Return a sanitized error summary without exposing credentials or full URLs."""
+    from sqlalchemy.engine import make_url
+
+    msg = str(exc)
+    try:
+        parsed = make_url(raw_url)
+        for secret in (parsed.password, parsed.username):
+            if secret:
+                msg = msg.replace(secret, "[REDACTED]")
+        msg = msg.replace(raw_url, "[REDACTED_URL]")
+    except Exception:
+        pass
+    return f"{type(exc).__name__}: {msg}"
+
+
+def diagnose_postgres_connection(driver_label: str, url: str) -> tuple[bool, str]:
+    """Safely probe a PostgreSQL connection without printing credentials or full URLs."""
+    from sqlalchemy.engine import make_url
+
+    parsed = make_url(url)
+    host = parsed.host or "unknown-host"
+    port = parsed.port or 5432
+    if driver_label == "asyncpg":
+        import asyncio
+
+        from sqlalchemy.ext.asyncio import create_async_engine
+
+        async def _probe() -> None:
+            eng = create_async_engine(url)
+            try:
+                async with eng.connect() as conn:
+                    await conn.execute(sa.text("SELECT 1"))
+            finally:
+                await eng.dispose()
+
+        try:
+            asyncio.run(_probe())
+            return True, f"[{driver_label}] connected to {host}:{port}"
+        except Exception as exc:
+            return (
+                False,
+                f"[{driver_label}] connection to {host}:{port} failed: {_sanitize_pg_error(exc, url)}",
+            )
+
+    eng = sa.create_engine(url)
+    try:
+        with eng.connect() as conn:
+            conn.execute(sa.text("SELECT 1"))
+        return True, f"[{driver_label}] connected to {host}:{port}"
+    except Exception as exc:
+        return (
+            False,
+            f"[{driver_label}] connection to {host}:{port} failed: {_sanitize_pg_error(exc, url)}",
+        )
+    finally:
+        eng.dispose()
 
 
 def test_alembic_config_preserves_percent_encoded_credentials():
@@ -89,9 +169,21 @@ def test_postgres_url_conversion_preserves_credentials_and_ssl_options():
     parsed_async = make_url(async_url)
     assert parsed_async.drivername == "postgresql+asyncpg"
     assert parsed_async.query["ssl"] == "require"
-    assert parsed_async.query["channel_binding"] == "require"
+    assert "channel_binding" not in parsed_async.query
+    assert "sslmode" not in parsed_async.query
     assert parsed_async.username == "user_name"
     assert parsed_async.password == "p@ss%word+1"
+
+    # Also verify sslmode=require + channel_binding=require normalizes cleanly for asyncpg
+    neon_sync_style = (
+        "postgresql://user%5Fname:p%40ss%25word%2B1@ep-example.us-east-2.aws.neon.tech:5432/neondb"
+        "?sslmode=require&channel_binding=require"
+    )
+    parsed_neon_async = make_url(_to_asyncpg_url(neon_sync_style))
+    assert parsed_neon_async.drivername == "postgresql+asyncpg"
+    assert parsed_neon_async.query["ssl"] == "require"
+    assert "sslmode" not in parsed_neon_async.query
+    assert "channel_binding" not in parsed_neon_async.query
 
     sync_url = _to_sync_alembic_url(raw_url, schema_name="test_mig_123")
     parsed_sync = make_url(sync_url)
@@ -111,6 +203,28 @@ def test_postgres_url_conversion_preserves_credentials_and_ssl_options():
     assert resolved == sync_url
     assert make_url(resolved).password == "p@ss%word+1"
 
+    # Remote host without explicit ssl/sslmode defaults to sslmode=require
+    remote_no_ssl = (
+        "postgresql+asyncpg://user:pass@ep-example.us-east-2.aws.neon.tech/neondb"
+    )
+    assert make_url(_to_sync_alembic_url(remote_no_ssl)).query["sslmode"] == "require"
+
+    # asyncpg ssl=true translates to sslmode=require for psycopg2
+    ssl_true = "postgresql+asyncpg://user:pass@ep-example.us-east-2.aws.neon.tech/neondb?ssl=true"
+    assert make_url(_to_sync_alembic_url(ssl_true)).query["sslmode"] == "require"
+
+    # Localhost without ssl does not force sslmode=require
+    local_url = "postgresql+asyncpg://postgres:pass@localhost:5432/evalium"
+    assert "sslmode" not in make_url(_to_sync_alembic_url(local_url)).query
+
+    # Error sanitizer strips credentials
+    sanitized = _sanitize_pg_error(
+        RuntimeError("failed for user:secret_pw@host"),
+        "postgresql://user:secret_pw@host/db",
+    )
+    assert "secret_pw" not in sanitized
+    assert "[REDACTED]" in sanitized
+
 
 def test_alembic_head_and_model_uuid_alignment():
     """Verify k7d8e9f0a1b2 is the single Alembic head and matches model UUID/VARCHAR expectations."""
@@ -123,7 +237,7 @@ def test_alembic_head_and_model_uuid_alignment():
 
     cfg = _make_alembic_config("sqlite:///:memory:")
     script_dir = ScriptDirectory.from_config(cfg)
-    assert script_dir.get_heads() == ["k7d8e9f0a1b2"]
+    assert script_dir.get_heads() == ["l8e9f0a1b2c3"]
 
     rev = script_dir.get_revision("k7d8e9f0a1b2")
     assert rev is not None
